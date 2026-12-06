@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#05070d">
+  <title>PARADOX Treasure Hunt – Play</title>
+  <link rel="stylesheet" href="/css/base.css">
+</head>
+<body>
+  <header class="bar narrow">
+    <div class="inner">
+      <a class="brand" href="/play">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span class="brand-name">PARADOX // HUNT</span>
+      </a>
+      <button type="button" class="secondary" id="logout">Log out</button>
+    </div>
+  </header>
+  <main>
+    <div class="teambar">
+      <div>
+        <div class="team" id="team-name">…</div>
+        <div class="count" id="progress-text"></div>
+      </div>
+      <span class="badge" id="state-badge"></span>
+    </div>
+    <div class="progress" aria-hidden="true" style="margin: -6px 0 14px"><div id="progress-bar"></div></div>
+
+    <div id="connection" class="error" hidden style="margin: 0 0 14px"></div>
+    <div id="broadcast" class="notice" hidden>
+      <div class="mono small" style="font-weight: 700">ANNOUNCEMENT FROM ORGANISERS</div>
+      <div id="broadcast-text" class="prompt"></div>
+    </div>
+
+    <section id="view-loading" class="card center-screen">
+      <span class="pulse" aria-hidden="true"></span>
+      <div class="muted mono small">LOADING…</div>
+    </section>
+
+    <section id="view-lobby" class="card accent center-screen" hidden>
+      <span class="pulse" aria-hidden="true"></span>
+      <div class="big">WAITING LOBBY</div>
+      <p>You are registered and logged in. The hunt has not started yet.</p>
+      <p class="muted small">Keep this page open. Clue 1 appears automatically when the Event Lead starts the hunt.</p>
+    </section>
+
+    <section id="view-paused" class="card center-screen" hidden>
+      <div class="big rose">HUNT PAUSED</div>
+      <p>The organisers have paused the hunt. Stay where you are. This page continues automatically when it resumes.</p>
+    </section>
+
+    <section id="view-clue" hidden>
+      <div class="card accent">
+        <div class="row between mono small" style="margin-bottom: 8px">
+          <span class="cyan" style="font-weight: 700" id="clue-position"></span>
+          <span class="badge points" id="clue-points"></span>
+        </div>
+        <h2 id="clue-title"></h2>
+        <div class="inset prompt" id="clue-prompt"></div>
+
+        <div id="hint-box" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border)" hidden>
+          <button type="button" class="hint-button" id="hint-button">
+            <span>Unlock hint</span><span id="hint-cost"></span>
+          </button>
+          <div id="hint-revealed" class="hint-revealed" hidden><span class="mono small" style="font-weight: 700">HINT</span><span id="hint-text" class="prompt"></span></div>
+        </div>
+      </div>
+
+      <form id="answer-form" novalidate>
+        <div class="card">
+          <div class="field-head">
+            <label for="answer">Answer</label>
+            <span class="badge required">Compulsory</span>
+          </div>
+          <input id="answer" class="mono-input" maxlength="500" autocomplete="off" placeholder="Type your answer…" required>
+        </div>
+
+        <div class="card" id="photo-field">
+          <div class="field-head">
+            <span class="mono small" style="font-weight: 700; color: var(--text-2)">PHOTO PROOF</span>
+            <span id="photo-badge" class="badge"></span>
+          </div>
+          <input id="photo-camera" type="file" accept="image/*" capture="environment">
+          <input id="photo-gallery" type="file" accept="image/jpeg,image/png,image/webp,image/*">
+          <div id="photo-empty" class="dropzone">
+            <span class="small muted" id="photo-hint-text"></span>
+            <div class="row">
+              <button type="button" class="secondary" id="btn-camera">Take photo</button>
+              <button type="button" class="secondary" id="btn-gallery">Upload</button>
+            </div>
+          </div>
+          <div id="photo-frame" class="photo-frame" hidden>
+            <img id="photo-preview" alt="Selected photo">
+            <button type="button" id="photo-remove">Remove</button>
+          </div>
+        </div>
+
+        <div id="upload-progress" class="card" hidden>
+          <div class="small muted mono" id="upload-status"></div>
+          <div class="progress"><div id="upload-bar"></div></div>
+        </div>
+
+        <div id="submit-error" class="error" hidden style="margin: 0 0 14px">
+          <div id="submit-error-text"></div>
+          <p style="margin: 10px 0 0"><button type="button" class="danger" id="retry-button">Retry submission</button></p>
+        </div>
+
+        <button type="submit" class="cta" id="submit-button">Submit answer</button>
+        <p class="small muted" style="text-align: center">One submission per clue. Answers are not marked right or wrong during the hunt.</p>
+      </form>
+
+      <div id="receipt" class="card locked" hidden>
+        <div class="row between" style="margin-bottom: 10px">
+          <span class="mono small cyan" style="font-weight: 900">RESPONSE RECORDED</span>
+          <span class="badge">Receipt <span id="receipt-code"></span></span>
+        </div>
+        <div class="receipt-box">
+          <div class="k">Submitted answer</div>
+          <div class="v">"<span id="receipt-answer"></span>"</div>
+          <div class="small muted" style="margin-top: 6px">Photo proof: <span id="receipt-photo"></span></div>
+          <div class="small muted">Time: <span id="receipt-time"></span></div>
+        </div>
+        <p class="small muted">Tap <strong>Next clue</strong> to lock this answer and continue.</p>
+        <div id="next-error" class="error" hidden style="margin: 0 0 12px"></div>
+        <button type="button" class="block" id="next-button">Next clue →</button>
+      </div>
+    </section>
+
+    <section id="view-finished" class="card accent center-screen" hidden>
+      <div class="big">ALL CLUES SUBMITTED</div>
+      <p>Your team has submitted every clue. Results will be announced after judging.</p>
+    </section>
+
+    <section id="view-ended" class="card center-screen" hidden>
+      <div class="big rose">HUNT ENDED</div>
+      <p id="ended-text"></p>
+      <div id="final-board" hidden style="text-align: left">
+        <h3>Final leaderboard</h3>
+        <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Team</th><th>Points</th></tr></thead><tbody id="final-board-body"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Your submissions</h3>
+      <div id="history" class="small muted">None yet.</div>
+    </section>
+  </main>
+  <script type="module" src="/js/play.js"></script>
+</body>
+</html>

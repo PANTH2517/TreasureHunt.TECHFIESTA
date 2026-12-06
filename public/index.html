@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#05070d">
+  <title>PARADOX Treasure Hunt</title>
+  <link rel="stylesheet" href="/css/base.css">
+</head>
+<body>
+  <header class="bar narrow">
+    <div class="inner">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span class="brand-name">PARADOX // HUNT</span>
+      </a>
+      <span class="brand-sub">TECHFEST</span>
+    </div>
+  </header>
+  <main>
+    <p class="muted">Log in with your team name and password, or register a new team.</p>
+
+    <div class="tabs" role="tablist">
+      <button type="button" id="tab-login" role="tab" aria-selected="true">Log in</button>
+      <button type="button" id="tab-register" role="tab" aria-selected="false">Register</button>
+    </div>
+
+    <form id="login-form" class="card accent" novalidate>
+      <h2>Team login</h2>
+      <label for="login-name">Team name</label>
+      <input id="login-name" name="name" class="mono-input" autocomplete="username" required maxlength="40">
+      <label for="login-password">Password</label>
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+      <div id="login-error" class="error" hidden></div>
+      <p><button type="submit" class="cta">Log in</button></p>
+    </form>
+
+    <form id="register-form" class="card accent" novalidate hidden>
+      <h2>Register your team</h2>
+      <label for="reg-name">Team name</label>
+      <input id="reg-name" name="name" class="mono-input" autocomplete="username" required minlength="2" maxlength="40">
+      <p class="small muted">2–40 characters. Names are unique regardless of capital letters.</p>
+      <label for="reg-password">Password</label>
+      <input id="reg-password" name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="72">
+      <p class="small muted">At least 6 characters. There is no email recovery, so remember it. Forgotten passwords are reset at the Helpdesk.</p>
+      <label for="reg-confirm">Confirm password</label>
+      <input id="reg-confirm" type="password" autocomplete="new-password" required>
+      <div id="register-error" class="error" hidden></div>
+      <p><button type="submit" class="cta">Register team</button></p>
+    </form>
+
+    <p class="small muted"><a href="/leaderboard">Leaderboard</a> · <a href="/admin/">Organiser login</a></p>
+  </main>
+  <script type="module" src="/js/team-auth.js"></script>
+</body>
+</html>
