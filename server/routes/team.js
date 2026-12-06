@@ -44,6 +44,7 @@ router.get('/state', async (req, res) => {
     name: req.team.name,
     state: settings.state,
     published: settings.published,
+    refreshAt: settings.refreshAt,
     total: questions.length,
     done: Math.min(req.team.current, questions.length),
     question: q ? { id: q._id, number: req.team.current + 1, text: q.text, points: q.points, needsPhoto: q.needsPhoto } : null,
@@ -52,7 +53,8 @@ router.get('/state', async (req, res) => {
 
 router.post('/answer', upload.single('photo'), async (req, res) => {
   const settings = await getSettings();
-  if (settings.state !== 'live') throw fail(409, 'The hunt is not running right now.');
+  if (settings.state === 'paused') throw fail(409, 'The hunt is paused. Your answer is still here, send it again when the hunt resumes.');
+  if (settings.state !== 'live') throw fail(409, 'The hunt has ended.');
   const questions = await Question.find().sort({ order: 1 });
   const q = questions[req.team.current];
   if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This question has changed. Refresh the page.');

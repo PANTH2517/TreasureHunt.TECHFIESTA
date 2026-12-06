@@ -36,6 +36,11 @@
       <button class="full" id="submit">Submit answer</button>
     </form>
 
+    <div class="card center" id="paused" hidden>
+      <h2>Hunt paused</h2>
+      <p class="muted">The organisers have paused the hunt for a moment. Stay on this page, it will continue by itself.</p>
+    </div>
+
     <div class="card center" id="finished" hidden>
       <h2>All questions answered!</h2>
       <p class="muted">Well done. Results will be shown after the hunt ends.</p>
@@ -50,9 +55,10 @@
     import { api, $ } from '/api.js';
 
     let questionId = null;
+    let refreshAt = null;
 
     function show(id) {
-      for (const view of ['question-form', 'finished', 'ended']) $(view).hidden = view !== id;
+      for (const view of ['question-form', 'paused', 'finished', 'ended']) $(view).hidden = view !== id;
     }
 
     async function load() {
@@ -63,6 +69,8 @@
         if (err.status === 401) location.href = '/';
         return;
       }
+      if (refreshAt !== null && s.refreshAt !== refreshAt) return location.reload();
+      refreshAt = s.refreshAt;
       $('team-name').textContent = s.name;
       $('progress-text').textContent = `Answered ${s.done} of ${s.total}`;
       $('progress-bar').style.width = s.total ? `${(s.done / s.total) * 100}%` : '0';
@@ -73,6 +81,7 @@
           : 'Thank you for playing. Results will be announced soon.';
         return show('ended');
       }
+      if (s.state === 'paused') return show('paused');
       if (!s.question) return show('finished');
 
       show('question-form');

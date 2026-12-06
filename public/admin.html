@@ -19,6 +19,8 @@
       <h2>Hunt</h2>
       <p>Status: <strong id="state"></strong> · <span id="counts" class="muted"></span></p>
       <div class="row">
+        <button id="pause"></button>
+        <button class="grey" id="refresh">Refresh all team screens</button>
         <button class="red" id="end">End hunt</button>
         <button class="green" id="publish"></button>
       </div>
@@ -101,9 +103,12 @@
 
     async function loadAll() {
       const status = await api('/api/admin/status');
-      $('state').textContent = { live: 'Running', ended: 'Ended' }[status.state];
+      $('state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[status.state];
       $('counts').textContent = `${status.teams} teams · ${status.answers} answers`;
-      $('end').disabled = status.state !== 'live';
+      $('end').disabled = status.state === 'ended';
+      $('pause').textContent = status.state === 'paused' ? 'Resume hunt' : 'Pause hunt';
+      $('pause').dataset.state = status.state;
+      $('pause').disabled = status.state === 'ended';
       $('publish').textContent = status.published ? 'Hide results' : 'Publish results';
       $('publish').dataset.published = status.published;
 
@@ -170,6 +175,13 @@
       location.href = '/';
     };
 
+    $('pause').onclick = () => action(() => api($('pause').dataset.state === 'paused' ? '/api/admin/resume' : '/api/admin/pause', 'POST'), 'hunt-error');
+    $('refresh').onclick = () =>
+      confirm('Reload the page on every team screen? Anything they have typed but not sent will be cleared.') &&
+      action(async () => {
+        await api('/api/admin/refresh', 'POST');
+        alert('Done. Team screens will reload within 5 seconds.');
+      }, 'hunt-error');
     $('end').onclick = () => confirm('End the hunt? Teams will not be able to answer any more.') && action(() => api('/api/admin/end', 'POST'), 'hunt-error');
     $('publish').onclick = () => action(() => api('/api/admin/publish', 'POST', { published: $('publish').dataset.published !== 'true' }), 'hunt-error');
 

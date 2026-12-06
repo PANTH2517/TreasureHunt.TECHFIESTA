@@ -24,9 +24,28 @@ router.get('/status', async (req, res) => {
   res.json({ state: settings.state, published: settings.published, teams: await Team.countDocuments(), answers: await Answer.countDocuments() });
 });
 
-router.post('/end', async (req, res) => {
+router.post('/pause', async (req, res) => {
   const settings = await getSettings();
   if (settings.state !== 'live') throw fail(409, 'The hunt is not running.');
+  await Settings.updateOne({}, { state: 'paused' });
+  res.json({ ok: true });
+});
+
+router.post('/resume', async (req, res) => {
+  const settings = await getSettings();
+  if (settings.state !== 'paused') throw fail(409, 'The hunt is not paused.');
+  await Settings.updateOne({}, { state: 'live' });
+  res.json({ ok: true });
+});
+
+router.post('/refresh', async (req, res) => {
+  await Settings.updateOne({}, { refreshAt: Date.now() });
+  res.json({ ok: true });
+});
+
+router.post('/end', async (req, res) => {
+  const settings = await getSettings();
+  if (settings.state === 'ended') throw fail(409, 'The hunt has already ended.');
   await Settings.updateOne({}, { state: 'ended' });
   res.json({ ok: true });
 });

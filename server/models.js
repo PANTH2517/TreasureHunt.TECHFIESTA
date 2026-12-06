@@ -40,7 +40,8 @@ const Answer = mongoose.model('Answer', answerSchema);
 const Settings = mongoose.model(
   'Settings',
   new mongoose.Schema({
-    state: { type: String, enum: ['live', 'ended'], default: 'live' },
+    state: { type: String, enum: ['live', 'paused', 'ended'], default: 'live' },
+    refreshAt: { type: Number, default: 0 },
     published: { type: Boolean, default: false },
   })
 );
