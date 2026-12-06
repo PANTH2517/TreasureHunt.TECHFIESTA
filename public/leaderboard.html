@@ -3,37 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#05070d">
-  <title>PARADOX Treasure Hunt – Leaderboard</title>
-  <link rel="stylesheet" href="/css/base.css">
+  <title>Treasure Hunt – Leaderboard</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="bar narrow">
-    <div class="inner">
-      <a class="brand" href="/">
-        <svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg>
-        <span class="brand-name">PARADOX // HUNT</span>
-      </a>
-      <span class="brand-sub">LEADERBOARD</span>
-    </div>
-  </header>
+  <header><div class="inner"><a class="title" href="/">Treasure Hunt</a></div></header>
   <main>
-    <h1>Final leaderboard</h1>
-    <div id="hidden-note" class="card center-screen" hidden>
-      <span class="pulse" aria-hidden="true"></span>
-      <div class="big">RESULTS NOT PUBLISHED YET</div>
-      <p class="muted">Results are released after judging is complete.</p>
+    <h1>Leaderboard</h1>
+    <div class="card center" id="not-yet" hidden>
+      <p class="muted">Results are not out yet. Check back after the hunt.</p>
     </div>
-    <div id="board" hidden>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Rank</th><th>Team</th><th>Points</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
+    <div class="card" id="board" hidden>
+      <table>
+        <thead><tr><th>Rank</th><th>Team</th><th>Correct</th><th>Score</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
     </div>
-    <p class="small"><a href="/">Back to team login</a></p>
+    <p class="center muted"><a href="/">Back to login</a></p>
   </main>
-  <script type="module" src="/js/leaderboard.js"></script>
+  <script type="module">
+    import { api, $, esc } from '/api.js';
+
+    const data = await api('/api/leaderboard');
+    $('not-yet').hidden = data.published;
+    $('board').hidden = !data.published;
+    $('rows').innerHTML = data.rows
+      .map((r) => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.correct}</td><td><strong>${r.score}</strong></td></tr>`)
+      .join('');
+  </script>
 </body>
 </html>

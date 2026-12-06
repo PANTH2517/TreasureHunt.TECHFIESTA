@@ -1,111 +1,48 @@
-const { Schema, model, Types } = require('mongoose');
+const mongoose = require('mongoose');
 
-const Team = model(
+const Team = mongoose.model(
   'Team',
-  new Schema(
-    {
-      name: { type: String, required: true },
-      nameKey: { type: String, required: true, unique: true },
-      passwordHash: { type: String, required: true },
-      sessionVersion: { type: Number, default: 0 },
-      lastActiveAt: Date,
-      currentClueIndex: { type: Number, default: 0 },
-      completedAt: Date,
-      hintsUsed: [{ _id: false, clue: Types.ObjectId, penalty: Number }],
-    },
-    { timestamps: true }
-  )
-);
-
-const Clue = model(
-  'Clue',
-  new Schema(
-    {
-      sequence: { type: Number, required: true, unique: true },
-      title: { type: String, required: true },
-      prompt: { type: String, required: true },
-      acceptedAnswers: [String],
-      points: { type: Number, default: 10 },
-      hintText: { type: String, default: '' },
-      hintPenalty: { type: Number, default: 0 },
-      photoMode: { type: String, enum: ['compulsory', 'optional'], default: 'optional' },
-      active: { type: Boolean, default: true },
-    },
-    { timestamps: true }
-  )
-);
-
-const submissionSchema = new Schema(
-  {
-    team: { type: Types.ObjectId, ref: 'Team', required: true },
-    teamName: { type: String, required: true },
-    clue: { type: Types.ObjectId, ref: 'Clue', required: true },
-    clueSequence: Number,
-    answerText: { type: String, required: true },
-    textCheck: { type: String, enum: ['match', 'no_match'] },
-    photoUrl: String,
-    submittedAt: { type: Date, default: Date.now },
-    locked: { type: Boolean, default: false },
-    reviewStatus: { type: String, enum: ['pending', 'approved', 'partial', 'rejected'], default: 'pending' },
-    awardedPoints: { type: Number, default: 0 },
-    reviewerName: String,
-    reviewedAt: Date,
-  },
-  { timestamps: true }
-);
-submissionSchema.index({ team: 1, clue: 1 }, { unique: true });
-submissionSchema.index({ clueSequence: 1, reviewStatus: 1 });
-const Submission = model('Submission', submissionSchema);
-
-const Evaluation = model(
-  'Evaluation',
-  new Schema(
-    {
-      submission: { type: Types.ObjectId, ref: 'Submission', required: true },
-      reviewerName: String,
-      verdict: { type: String, enum: ['approved', 'partial', 'rejected'] },
-      awardedPoints: Number,
-      notes: String,
-    },
-    { timestamps: true }
-  )
-);
-
-const Settings = model(
-  'Settings',
-  new Schema({
-    key: { type: String, default: 'event', unique: true },
-    state: { type: String, enum: ['waiting', 'live', 'paused', 'ended'], default: 'waiting' },
-    startedAt: Date,
-    endedAt: Date,
-    broadcast: { type: String, default: '' },
-    leaderboardPublished: { type: Boolean, default: false },
+  new mongoose.Schema({
+    name: { type: String, required: true },
+    nameKey: { type: String, required: true, unique: true },
+    passwordHash: { type: String, required: true },
+    current: { type: Number, default: 0 },
+    finishedAt: Date,
   })
 );
 
-const auditSchema = new Schema(
+const Question = mongoose.model(
+  'Question',
+  new mongoose.Schema({
+    order: { type: Number, required: true },
+    text: { type: String, required: true },
+    answer: { type: String, default: '' },
+    points: { type: Number, default: 10 },
+    needsPhoto: { type: Boolean, default: false },
+  })
+);
+
+const answerSchema = new mongoose.Schema(
   {
-    actorName: String,
-    action: String,
-    details: Schema.Types.Mixed,
+    team: { type: mongoose.Schema.Types.ObjectId, ref: 'Team', required: true },
+    teamName: String,
+    question: { type: mongoose.Schema.Types.ObjectId, ref: 'Question', required: true },
+    questionNumber: Number,
+    text: String,
+    photo: String,
+    correct: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
-auditSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany'], () => {
-  throw new Error('Audit log is read-only');
-});
-const AuditLog = model('AuditLog', auditSchema);
+answerSchema.index({ team: 1, question: 1 }, { unique: true });
+const Answer = mongoose.model('Answer', answerSchema);
 
-const Staff = model(
-  'Staff',
-  new Schema(
-    {
-      username: { type: String, required: true, unique: true },
-      passwordHash: { type: String, required: true },
-      role: { type: String, enum: ['admin', 'judge'], required: true },
-    },
-    { timestamps: true }
-  )
+const Settings = mongoose.model(
+  'Settings',
+  new mongoose.Schema({
+    state: { type: String, enum: ['live', 'ended'], default: 'live' },
+    published: { type: Boolean, default: false },
+  })
 );
 
-module.exports = { Team, Clue, Submission, Evaluation, Settings, AuditLog, Staff };
+module.exports = { Team, Question, Answer, Settings };

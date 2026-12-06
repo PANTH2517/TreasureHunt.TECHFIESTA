@@ -1,165 +1,77 @@
 const router = require('express').Router();
+const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const multer = require('multer');
-const { Team, Submission } = require('../models');
-const { requireTeam } = require('../auth');
-const {
-  UPLOAD_DIR,
-  cloudinary,
-  useCloudinary,
-  HttpError,
-  checkAnswer,
-  getSettings,
-  getProgress,
-  cloudinarySignature,
-  isValidPhotoUrl,
-} = require('../helpers');
+const { Team, Question, Answer } = require('../models');
+const { UPLOADS, fail, getSettings, setCookie, readCookie, sameText } = require('../common');
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
-
-router.use(requireTeam);
-
-async function requireLive() {
-  const settings = await getSettings();
-  if (settings.state === 'paused') throw new HttpError(423, 'The hunt is paused. Submit again when it resumes.');
-  if (settings.state === 'ended') throw new HttpError(423, 'The hunt has ended. Submissions are closed.');
-  if (settings.state !== 'live') throw new HttpError(423, 'The hunt has not started yet.');
-}
-
-function receipt(s) {
-  return {
-    code: String(s._id).slice(-8).toUpperCase(),
-    answerText: s.answerText,
-    hasPhoto: Boolean(s.photoUrl),
-    submittedAt: s.submittedAt,
-    locked: s.locked,
-  };
-}
-
-router.get('/state', async (req, res) => {
-  const team = req.team;
-  team.lastActiveAt = new Date();
-  await team.save();
-  const settings = await getSettings();
-  const progress = await getProgress(team._id);
-  const result = {
-    teamName: team.name,
-    state: settings.state,
-    broadcast: settings.broadcast,
-    leaderboardPublished: settings.leaderboardPublished,
-    completed: progress.completed,
-    total: progress.total,
-    finished: progress.finished,
-    clue: null,
-    submission: null,
-  };
-  if (settings.state === 'live' && progress.current) {
-    const c = progress.current;
-    const hintUsed = team.hintsUsed.some((h) => String(h.clue) === String(c._id));
-    result.clue = {
-      id: c._id,
-      position: progress.position,
-      title: c.title,
-      prompt: c.prompt,
-      points: c.points,
-      photoMode: c.photoMode,
-      hasHint: Boolean(c.hintText),
-      hintPenalty: c.hintPenalty,
-      hintText: hintUsed ? c.hintText : null,
-    };
-    if (progress.currentSubmission) result.submission = receipt(progress.currentSubmission);
-  }
-  res.json(result);
+const extensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic' };
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOADS,
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${extensions[file.mimetype] || '.jpg'}`),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(file.mimetype.startsWith('image/') ? null : fail(400, 'Please choose a photo.'), true),
 });
 
-router.post('/submit', async (req, res) => {
-  await requireLive();
-  const team = req.team;
-  const progress = await getProgress(team._id);
-  const clue = progress.current;
-  if (!clue || String(clue._id) !== req.body.clueId) throw new HttpError(409, 'This is not your current clue. The page will refresh.');
-  if (progress.currentSubmission) return res.json(receipt(progress.currentSubmission));
-
-  const answer = String(req.body.answer || '').trim();
-  const photoUrl = req.body.photoUrl || null;
-  if (!answer) throw new HttpError(400, 'Enter your answer before submitting.');
-  if (clue.photoMode === 'compulsory' && !photoUrl) throw new HttpError(400, 'This clue needs a photo.');
-  if (photoUrl && !isValidPhotoUrl(photoUrl, team._id)) throw new HttpError(400, 'Photo upload could not be verified. Upload it again.');
-
-  try {
-    const submission = await Submission.create({
-      team: team._id,
-      teamName: team.name,
-      clue: clue._id,
-      clueSequence: clue.sequence,
-      answerText: answer.slice(0, 500),
-      textCheck: checkAnswer(answer, clue.acceptedAnswers),
-      photoUrl,
-    });
-    res.status(201).json(receipt(submission));
-  } catch (err) {
-    if (err.code !== 11000) throw err;
-    const existing = await Submission.findOne({ team: team._id, clue: clue._id });
-    res.json(receipt(existing));
+router.post('/login', async (req, res) => {
+  const team = await Team.findOne({ nameKey: String(req.body.name || '').trim().toLowerCase() });
+  if (!team || !(await bcrypt.compare(String(req.body.password || ''), team.passwordHash))) {
+    throw fail(401, 'Wrong team name or password.');
   }
+  setCookie(res, 'team', { id: team._id });
+  res.json({ name: team.name });
 });
 
-router.post('/next', async (req, res) => {
-  await requireLive();
-  const team = req.team;
-  const submission = await Submission.findOne({ team: team._id, clue: req.body.clueId });
-  if (!submission) throw new HttpError(409, 'Submit your answer before moving on.');
-  submission.locked = true;
-  await submission.save();
-  const progress = await getProgress(team._id);
-  team.currentClueIndex = progress.completed;
-  if (progress.finished && !team.completedAt) team.completedAt = new Date();
-  await team.save();
+router.post('/logout', (req, res) => {
+  res.clearCookie('team');
   res.json({ ok: true });
 });
 
-router.post('/hint', async (req, res) => {
-  await requireLive();
-  const team = req.team;
-  const progress = await getProgress(team._id);
-  const clue = progress.current;
-  if (!clue || String(clue._id) !== req.body.clueId || !clue.hintText) throw new HttpError(409, 'No hint available.');
-  if (progress.currentSubmission) throw new HttpError(409, 'You already submitted this clue.');
-  if (!team.hintsUsed.some((h) => String(h.clue) === String(clue._id))) {
-    team.hintsUsed.push({ clue: clue._id, penalty: clue.hintPenalty });
-    await team.save();
-  }
-  res.json({ hintText: clue.hintText });
+router.use(async (req, res, next) => {
+  const token = readCookie(req, 'team');
+  req.team = token && (await Team.findById(token.id));
+  if (!req.team) throw fail(401, 'Please log in.');
+  next();
 });
 
-router.get('/history', async (req, res) => {
-  const submissions = await Submission.find({ team: req.team._id }).sort({ submittedAt: 1 }).populate('clue', 'title').lean();
-  res.json(submissions.map((s) => ({ ...receipt(s), clueTitle: s.clue ? s.clue.title : 'Removed clue' })));
+router.get('/state', async (req, res) => {
+  const settings = await getSettings();
+  const questions = await Question.find().sort({ order: 1 });
+  const q = settings.state === 'live' ? questions[req.team.current] : null;
+  res.json({
+    name: req.team.name,
+    state: settings.state,
+    published: settings.published,
+    total: questions.length,
+    done: Math.min(req.team.current, questions.length),
+    question: q ? { id: q._id, number: req.team.current + 1, text: q.text, points: q.points, needsPhoto: q.needsPhoto } : null,
+  });
 });
 
-router.post('/upload-signature', async (req, res) => {
-  await requireLive();
-  if (!useCloudinary) return res.json({ mode: 'local' });
-  const params = { timestamp: Math.floor(Date.now() / 1000), folder: `paradox-hunt/${req.team._id}` };
-  res.json({ mode: 'cloudinary', cloudName: cloudinary.cloudName, apiKey: cloudinary.apiKey, params, signature: cloudinarySignature(params) });
-});
-
-router.post('/upload', upload.single('photo'), async (req, res) => {
-  await requireLive();
-  if (useCloudinary) throw new HttpError(404, 'Not found');
-  if (!req.file || !['image/jpeg', 'image/png', 'image/webp'].includes(req.file.mimetype)) {
-    throw new HttpError(400, 'Choose a JPG, PNG or WEBP photo.');
-  }
-  const isJpeg = req.file.buffer[0] === 0xff && req.file.buffer[1] === 0xd8;
-  const isPng = req.file.buffer.toString('hex', 0, 4) === '89504e47';
-  const isWebp = req.file.buffer.toString('ascii', 8, 12) === 'WEBP';
-  if (!isJpeg && !isPng && !isWebp) throw new HttpError(400, 'That file is not a valid image.');
-  const fileName = `${req.team._id}-${crypto.randomBytes(8).toString('hex')}.${isPng ? 'png' : isWebp ? 'webp' : 'jpg'}`;
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  fs.writeFileSync(path.join(UPLOAD_DIR, fileName), req.file.buffer);
-  res.status(201).json({ url: `/uploads/${fileName}` });
+router.post('/answer', upload.single('photo'), async (req, res) => {
+  const settings = await getSettings();
+  if (settings.state !== 'live') throw fail(409, 'The hunt is not running right now.');
+  const questions = await Question.find().sort({ order: 1 });
+  const q = questions[req.team.current];
+  if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This question has changed. Refresh the page.');
+  const text = String(req.body.answer || '').trim();
+  if (!text) throw fail(400, 'Please type an answer.');
+  if (q.needsPhoto && !req.file) throw fail(400, 'This question needs a photo.');
+  await Answer.create({
+    team: req.team._id,
+    teamName: req.team.name,
+    question: q._id,
+    questionNumber: req.team.current + 1,
+    text,
+    photo: req.file ? `/uploads/${req.file.filename}` : '',
+    correct: sameText(text, q.answer),
+  });
+  req.team.current += 1;
+  if (req.team.current >= questions.length) req.team.finishedAt = new Date();
+  await req.team.save();
+  res.json({ ok: true });
 });
 
 module.exports = router;

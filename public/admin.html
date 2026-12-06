@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Treasure Hunt – Admin</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="inner">
+      <a class="title" href="/admin">Treasure Hunt – Admin</a>
+      <button class="grey" id="logout">Log out</button>
+    </div>
+  </header>
+
+  <main class="wide" id="admin-page">
+    <div class="card">
+      <h2>Hunt</h2>
+      <p>Status: <strong id="state"></strong> · <span id="counts" class="muted"></span></p>
+      <div class="row">
+        <button class="red" id="end">End hunt</button>
+        <button class="green" id="publish"></button>
+      </div>
+      <div class="error" id="hunt-error"></div>
+    </div>
+
+    <div class="card">
+      <h2>Teams</h2>
+      <table>
+        <thead><tr><th>Team</th><th>Answered</th><th></th></tr></thead>
+        <tbody id="teams"></tbody>
+      </table>
+      <form id="team-form" class="row" style="margin-top: 12px">
+        <input id="t-name" placeholder="New team name" aria-label="New team name" required style="flex: 1">
+        <input id="t-password" placeholder="Password" aria-label="Password" required style="flex: 1">
+        <button>Add team</button>
+      </form>
+      <div class="error" id="team-error"></div>
+    </div>
+
+    <div class="card">
+      <h2>Questions</h2>
+      <table>
+        <thead><tr><th>#</th><th>Question</th><th>Answer</th><th>Points</th><th>Photo</th><th></th></tr></thead>
+        <tbody id="questions"></tbody>
+      </table>
+      <form id="question-form">
+        <h2 id="q-heading" style="margin-top: 20px">Add a question</h2>
+        <label for="q-text">Question</label>
+        <textarea id="q-text" required></textarea>
+        <label for="q-answer">Correct answer</label>
+        <input id="q-answer">
+        <label for="q-points">Points</label>
+        <input id="q-points" type="number" min="1" value="10">
+        <label><input type="checkbox" id="q-photo">Team must upload a photo</label>
+        <div class="error" id="question-error"></div>
+        <div class="row" style="margin-top: 16px">
+          <button id="q-save">Add question</button>
+          <button type="button" class="grey" id="q-cancel" hidden>Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Answers</h2>
+      <p class="muted">Answers that match the correct answer are marked automatically. Click to change.</p>
+      <table>
+        <thead><tr><th>Team</th><th>#</th><th>Their answer</th><th>Correct answer</th><th>Photo</th><th>Result</th></tr></thead>
+        <tbody id="answers"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Leaderboard</h2>
+      <table>
+        <thead><tr><th>Rank</th><th>Team</th><th>Correct</th><th>Score</th></tr></thead>
+        <tbody id="leaderboard"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script type="module">
+    import { api, $, esc } from '/api.js';
+
+    let questions = [];
+    let editingId = null;
+
+    function editQuestion(q) {
+      editingId = q ? q._id : null;
+      $('q-heading').textContent = q ? 'Edit question' : 'Add a question';
+      $('q-save').textContent = q ? 'Save changes' : 'Add question';
+      $('q-cancel').hidden = !q;
+      $('q-text').value = q ? q.text : '';
+      $('q-answer').value = q ? q.answer : '';
+      $('q-points').value = q ? q.points : 10;
+      $('q-photo').checked = q ? q.needsPhoto : false;
+      $('question-error').textContent = '';
+      if (q) $('question-form').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function loadAll() {
+      const status = await api('/api/admin/status');
+      $('state').textContent = { live: 'Running', ended: 'Ended' }[status.state];
+      $('counts').textContent = `${status.teams} teams · ${status.answers} answers`;
+      $('end').disabled = status.state !== 'live';
+      $('publish').textContent = status.published ? 'Hide results' : 'Publish results';
+      $('publish').dataset.published = status.published;
+
+      const teams = await api('/api/admin/teams');
+      $('teams').innerHTML =
+        teams
+          .map(
+            (t) => `<tr>
+              <td>${esc(t.name)}</td>
+              <td>${t.done} of ${t.total}</td>
+              <td><div class="row nowrap"><button class="grey" data-reset="${t.id}" data-name="${esc(t.name)}">Reset password</button><button class="grey" data-remove="${t.id}" data-name="${esc(t.name)}">Delete</button></div></td>
+            </tr>`
+          )
+          .join('') || '<tr><td colspan="3" class="muted">No teams yet.</td></tr>';
+
+      questions = await api('/api/admin/questions');
+      $('questions').innerHTML =
+        questions
+          .map(
+            (q, i) => `<tr>
+              <td>${i + 1}</td>
+              <td>${esc(q.text)}</td>
+              <td>${esc(q.answer)}</td>
+              <td>${q.points}</td>
+              <td>${q.needsPhoto ? 'Required' : 'Optional'}</td>
+              <td><div class="row nowrap"><button class="grey" data-edit="${q._id}">Edit</button><button class="grey" data-delete="${q._id}">Delete</button></div></td>
+            </tr>`
+          )
+          .join('') || '<tr><td colspan="6" class="muted">No questions yet.</td></tr>';
+
+      const answers = await api('/api/admin/answers');
+      $('answers').innerHTML =
+        answers
+          .map(
+            (a) => `<tr>
+              <td>${esc(a.teamName)}</td>
+              <td>${a.questionNumber}</td>
+              <td>${esc(a.text)}</td>
+              <td>${esc(a.question ? a.question.answer : '')}</td>
+              <td>${a.photo ? `<a href="${esc(a.photo)}" target="_blank">View</a>` : '—'}</td>
+              <td><button class="grey" data-answer="${a._id}" data-correct="${a.correct}"><span class="tag ${a.correct ? 'yes' : 'no'}">${a.correct ? 'Correct' : 'Wrong'}</span></button></td>
+            </tr>`
+          )
+          .join('') || '<tr><td colspan="6" class="muted">No answers yet.</td></tr>';
+
+      const board = await api('/api/admin/leaderboard');
+      $('leaderboard').innerHTML =
+        board.map((r) => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.correct}</td><td><strong>${r.score}</strong></td></tr>`).join('') ||
+        '<tr><td colspan="4" class="muted">No teams yet.</td></tr>';
+    }
+
+    async function action(fn, errorBox) {
+      $(errorBox).textContent = '';
+      try {
+        await fn();
+        await loadAll();
+      } catch (err) {
+        $(errorBox).textContent = err.message;
+      }
+    }
+
+    $('logout').onclick = async () => {
+      await api('/api/admin/logout', 'POST');
+      location.href = '/';
+    };
+
+    $('end').onclick = () => confirm('End the hunt? Teams will not be able to answer any more.') && action(() => api('/api/admin/end', 'POST'), 'hunt-error');
+    $('publish').onclick = () => action(() => api('/api/admin/publish', 'POST', { published: $('publish').dataset.published !== 'true' }), 'hunt-error');
+
+    $('question-form').onsubmit = (e) => {
+      e.preventDefault();
+      const body = {
+        text: $('q-text').value,
+        answer: $('q-answer').value,
+        points: $('q-points').value,
+        needsPhoto: $('q-photo').checked,
+      };
+      action(async () => {
+        if (editingId) await api(`/api/admin/questions/${editingId}`, 'PUT', body);
+        else await api('/api/admin/questions', 'POST', body);
+        editQuestion(null);
+      }, 'question-error');
+    };
+
+    $('q-cancel').onclick = () => editQuestion(null);
+
+    $('team-form').onsubmit = (e) => {
+      e.preventDefault();
+      action(async () => {
+        await api('/api/admin/teams', 'POST', { name: $('t-name').value, password: $('t-password').value });
+        $('team-form').reset();
+      }, 'team-error');
+    };
+
+    document.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      if (button.dataset.edit) editQuestion(questions.find((q) => q._id === button.dataset.edit));
+      if (button.dataset.reset) {
+        const password = prompt(`New password for ${button.dataset.name}:`);
+        if (password) {
+          action(async () => {
+            await api(`/api/admin/teams/${button.dataset.reset}/password`, 'POST', { password });
+            alert(`Password for ${button.dataset.name} changed.`);
+          }, 'team-error');
+        }
+      }
+      if (button.dataset.remove && confirm(`Delete ${button.dataset.name} and all their answers?`)) {
+        action(() => api(`/api/admin/teams/${button.dataset.remove}`, 'DELETE'), 'team-error');
+      }
+      if (button.dataset.delete && confirm('Delete this question?')) {
+        action(() => api(`/api/admin/questions/${button.dataset.delete}`, 'DELETE'), 'question-error');
+      }
+      if (button.dataset.answer) {
+        action(() => api(`/api/admin/answers/${button.dataset.answer}`, 'POST', { correct: button.dataset.correct !== 'true' }), 'hunt-error');
+      }
+    });
+
+    try {
+      await loadAll();
+    } catch {
+      location.href = '/';
+    }
+    setInterval(() => loadAll().catch(() => {}), 10000);
+  </script>
+</body>
+</html>
