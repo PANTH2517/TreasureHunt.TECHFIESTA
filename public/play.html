@@ -9,45 +9,68 @@
 <body>
   <header>
     <div class="inner">
-      <a class="title" href="/play">Treasure Hunt</a>
-      <div class="row">
-        <strong id="team-name"></strong>
-        <button class="grey" id="logout">Log out</button>
-      </div>
+      <a class="title" href="/play">TREASURE HUNT<small id="team-name"></small></a>
+      <button class="small" id="logout">Log out</button>
     </div>
   </header>
   <main>
-    <div class="muted" id="progress-text"></div>
-    <div class="progress"><div id="progress-bar"></div></div>
+    <div class="card" id="clue-head" hidden>
+      <div class="clue-head">
+        <span class="clue-num" id="q-badge"></span>
+        <div style="flex: 1">
+          <h2 style="margin: 0" id="q-title"></h2>
+          <div class="muted" id="progress-text"></div>
+        </div>
+      </div>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
 
     <form class="card" id="question-form" hidden>
-      <div class="row" style="justify-content: space-between">
-        <strong id="q-number"></strong>
-        <span class="tag" id="q-points"></span>
+      <div class="row between">
+        <span class="tag" id="q-kind"></span>
+        <span class="coin" id="q-points"></span>
       </div>
-      <p class="big" id="q-text"></p>
-      <label for="answer">Your answer</label>
-      <input id="answer" autocomplete="off" required>
+      <div class="timer" id="timer" hidden></div>
+      <p class="clue-text" id="q-text"></p>
+      <img class="clue-img" id="q-image" alt="Clue picture" hidden>
+
+      <p class="muted" id="how"></p>
+
+      <div id="text-box">
+        <label for="answer">Your answer</label>
+        <textarea id="answer" placeholder="Type your answer here..." autocomplete="off"></textarea>
+      </div>
+
       <div id="photo-box">
-        <label for="photo" id="photo-label"></label>
-        <input id="photo" type="file" accept="image/*">
+        <label>Your photo</label>
+        <label class="upload" for="photo">
+          <span id="photo-text">Tap to upload a photo</span>
+          <input id="photo" type="file" accept="image/*">
+          <img id="preview" alt="Your photo" hidden>
+        </label>
       </div>
-      <div class="error" id="error"></div>
-      <button class="full" id="submit">Submit answer</button>
+
+      <div class="alert error" id="error" hidden></div>
+      <button class="full green" id="submit">Submit answer</button>
     </form>
 
+    <div class="alert success" id="sent" hidden></div>
+
     <div class="card center" id="paused" hidden>
+      <span class="big-icon">⏸️</span>
       <h2>Hunt paused</h2>
       <p class="muted">The organisers have paused the hunt for a moment. Stay on this page, it will continue by itself.</p>
     </div>
 
     <div class="card center" id="finished" hidden>
-      <h2>All questions answered!</h2>
-      <p class="muted">Well done. Results will be shown after the hunt ends.</p>
+      <span class="big-icon">🏆</span>
+      <h2>You've reached the end of the trail!</h2>
+      <p class="muted">All clues answered. Results will be shown after the hunt ends.</p>
     </div>
 
     <div class="card center" id="ended" hidden>
-      <h2>The hunt has ended</h2>
+      <span class="big-icon">🏁</span>
+      <h2>The hunt is over</h2>
       <p class="muted" id="ended-text"></p>
     </div>
   </main>
@@ -56,9 +79,21 @@
 
     let questionId = null;
     let refreshAt = null;
+    let bonus = null;
 
     function show(id) {
       for (const view of ['question-form', 'paused', 'finished', 'ended']) $(view).hidden = view !== id;
+    }
+
+    function showError(message) {
+      $('error').textContent = message;
+      $('error').hidden = !message;
+    }
+
+    function clearPhoto() {
+      $('photo').value = '';
+      $('preview').hidden = true;
+      $('photo-text').textContent = 'Tap to upload a photo';
     }
 
     async function load() {
@@ -71,31 +106,78 @@
       }
       if (refreshAt !== null && s.refreshAt !== refreshAt) return location.reload();
       refreshAt = s.refreshAt;
+
       $('team-name').textContent = s.name;
-      $('progress-text').textContent = `Answered ${s.done} of ${s.total}`;
+      $('progress-text').textContent = `Answered ${s.done} of ${s.total} clues`;
       $('progress-bar').style.width = s.total ? `${(s.done / s.total) * 100}%` : '0';
 
+      bonus = null;
+      if (s.state === 'live' && s.question && s.question.bonus) {
+        bonus = { endsAt: Date.now() + s.question.secondsLeft * 1000, extra: s.question.bonusPoints, points: s.question.points };
+      }
+      tick();
+
       if (s.state === 'ended') {
+        $('clue-head').hidden = true;
         $('ended-text').innerHTML = s.published
           ? 'Results are out. <a href="/leaderboard">See the leaderboard</a>.'
           : 'Thank you for playing. Results will be announced soon.';
         return show('ended');
       }
+      $('clue-head').hidden = false;
       if (s.state === 'paused') return show('paused');
-      if (!s.question) return show('finished');
+      if (!s.question) {
+        $('q-badge').textContent = '✓';
+        $('q-badge').classList.remove('bonus');
+        $('q-title').textContent = 'TRAIL COMPLETE';
+        questionId = null;
+        return show('finished');
+      }
 
       show('question-form');
-      if (s.question.id === questionId) return;
-      questionId = s.question.id;
-      $('q-number').textContent = `Question ${s.question.number} of ${s.total}`;
-      $('q-points').textContent = `${s.question.points} points`;
-      $('q-text').textContent = s.question.text;
-      $('photo-label').textContent = s.question.needsPhoto ? 'Photo (required)' : 'Photo (optional)';
-      $('photo').required = s.question.needsPhoto;
+      const q = s.question;
+      $('q-badge').textContent = `#${q.number}`;
+      $('q-badge').classList.toggle('bonus', q.bonus);
+      $('q-title').textContent = q.bonus ? `BONUS CLUE #${q.number}` : `CLUE #${q.number}`;
+      $('progress-text').textContent = `Clue ${q.number} of ${s.total}`;
+      if (q.id === questionId) return;
+      questionId = q.id;
+      $('q-kind').textContent = q.bonus ? 'Bonus' : { any: 'Clue', text: 'Text clue', photo: 'Photo clue', both: 'Text + photo clue' }[q.answerType];
+      $('q-kind').classList.toggle('bonus', q.bonus);
+      $('q-points').textContent = q.bonus ? `🪙 ${q.points} + ${q.bonusPoints} bonus` : `🪙 ${q.points} points`;
+      $('q-text').textContent = q.text;
+      $('q-image').hidden = !q.image;
+      if (q.image) $('q-image').src = q.image;
+      $('how').textContent = {
+        any: 'Answer by typing, by uploading a photo, or both.',
+        text: 'Type your answer.',
+        photo: 'Upload a photo as your answer.',
+        both: 'Type your answer and upload a photo – both are needed.',
+      }[q.answerType];
+      $('text-box').hidden = q.answerType === 'photo';
+      $('photo-box').hidden = q.answerType === 'text';
       $('answer').value = '';
-      $('photo').value = '';
-      $('error').textContent = '';
+      clearPhoto();
+      showError('');
     }
+
+    function tick() {
+      $('timer').hidden = !bonus;
+      if (!bonus) return;
+      const left = Math.max(0, Math.round((bonus.endsAt - Date.now()) / 1000));
+      $('timer').classList.toggle('over', left === 0);
+      $('timer').textContent = left
+        ? `⏱ Bonus time left ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} – answer in time for +${bonus.extra} extra points`
+        : `Bonus time is over. You can still answer for the normal ${bonus.points} points.`;
+    }
+
+    $('photo').onchange = () => {
+      const file = $('photo').files[0];
+      if (!file) return clearPhoto();
+      $('photo-text').textContent = 'Photo attached! Tap to change';
+      $('preview').src = URL.createObjectURL(file);
+      $('preview').hidden = false;
+    };
 
     $('question-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -105,11 +187,17 @@
       if ($('photo').files[0]) form.append('photo', $('photo').files[0]);
       $('submit').disabled = true;
       $('submit').textContent = 'Sending…';
+      showError('');
       try {
-        await api('/api/team/answer', 'POST', form);
+        const result = await api('/api/team/answer', 'POST', form);
+        $('sent').textContent = result.bonusEarned
+          ? `Answer sent in time! +${result.bonusEarned} bonus points if the admin accepts it.`
+          : 'Answer sent! The admin will check it.';
+        $('sent').hidden = false;
+        setTimeout(() => ($('sent').hidden = true), 3000);
         await load();
       } catch (err) {
-        $('error').textContent = err.message;
+        showError(err.message);
       }
       $('submit').disabled = false;
       $('submit').textContent = 'Submit answer';
@@ -122,6 +210,7 @@
 
     load();
     setInterval(load, 5000);
+    setInterval(tick, 1000);
   </script>
 </body>
 </html>

@@ -6,7 +6,11 @@ const Team = mongoose.model(
     name: { type: String, required: true },
     nameKey: { type: String, required: true, unique: true },
     passwordHash: { type: String, required: true },
-    current: { type: Number, default: 0 },
+    order: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],
+    current: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
+    shownAt: Date,
+    currentBonus: { type: Boolean, default: false },
+    seed: Number,
     finishedAt: Date,
   })
 );
@@ -18,7 +22,8 @@ const Question = mongoose.model(
     text: { type: String, required: true },
     answer: { type: String, default: '' },
     points: { type: Number, default: 10 },
-    needsPhoto: { type: Boolean, default: false },
+    answerType: { type: String, enum: ['text', 'photo', 'both', 'any'], default: 'any' },
+    image: { type: String, default: '' },
   })
 );
 
@@ -27,10 +32,11 @@ const answerSchema = new mongoose.Schema(
     team: { type: mongoose.Schema.Types.ObjectId, ref: 'Team', required: true },
     teamName: String,
     question: { type: mongoose.Schema.Types.ObjectId, ref: 'Question', required: true },
-    questionNumber: Number,
     text: String,
     photo: String,
-    correct: { type: Boolean, default: false },
+    bonusEarned: { type: Number, default: 0 },
+    bonusMissed: { type: Boolean, default: false },
+    status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
   },
   { timestamps: true }
 );
@@ -43,6 +49,10 @@ const Settings = mongoose.model(
     state: { type: String, enum: ['live', 'paused', 'ended'], default: 'live' },
     refreshAt: { type: Number, default: 0 },
     published: { type: Boolean, default: false },
+    pausedAt: Date,
+    bonusEvery: { type: Number, default: 10 },
+    bonusPoints: { type: Number, default: 5 },
+    bonusMinutes: { type: Number, default: 5 },
   })
 );
 

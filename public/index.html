@@ -8,10 +8,11 @@
 </head>
 <body class="login-page">
   <form class="card login-card" id="login-form">
-    <h1 class="center">Treasure Hunt</h1>
+    <h1 class="center" style="margin: 0">WELCOME EXPLORER</h1>
+    <p class="muted center" style="margin: 4px 0 0">Are you up for the challenge?</p>
 
     <div class="switch">
-      <button type="button" id="as-team" class="on">Team</button>
+      <button type="button" id="as-team" class="on">Participant</button>
       <button type="button" id="as-admin">Admin</button>
     </div>
 
@@ -22,8 +23,8 @@
     <label for="password">Password</label>
     <input id="password" type="password" autocomplete="current-password" required>
 
-    <div class="error" id="error"></div>
-    <button class="full" id="submit">Log in</button>
+    <div class="alert error" id="error" hidden></div>
+    <button class="full" id="submit">Start adventure</button>
   </form>
 
   <script type="module">
@@ -31,13 +32,19 @@
 
     let mode = 'team';
 
+    function showError(message) {
+      $('error').textContent = message;
+      $('error').hidden = !message;
+    }
+
     function setMode(next) {
       mode = next;
       $('as-team').classList.toggle('on', mode === 'team');
       $('as-admin').classList.toggle('on', mode === 'admin');
       $('name-field').hidden = mode === 'admin';
       $('name').required = mode === 'team';
-      $('error').textContent = '';
+      $('submit').textContent = mode === 'team' ? 'Start adventure' : 'Open admin panel';
+      showError('');
     }
 
     $('as-team').onclick = () => setMode('team');
@@ -46,7 +53,7 @@
 
     $('login-form').onsubmit = async (e) => {
       e.preventDefault();
-      $('error').textContent = '';
+      showError('');
       $('submit').disabled = true;
       try {
         if (mode === 'team') {
@@ -57,7 +64,7 @@
           location.href = '/admin';
         }
       } catch (err) {
-        $('error').textContent = err.message;
+        showError(err.message);
         $('submit').disabled = false;
       }
     };

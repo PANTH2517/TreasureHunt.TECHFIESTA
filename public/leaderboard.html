@@ -7,19 +7,21 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header><div class="inner"><a class="title" href="/">Treasure Hunt</a></div></header>
+  <header><div class="inner"><a class="title" href="/">TREASURE HUNT<small>LEADERBOARD</small></a></div></header>
   <main>
-    <h1>Leaderboard</h1>
     <div class="card center" id="not-yet" hidden>
-      <p class="muted">Results are not out yet. Check back after the hunt.</p>
+      <span class="big-icon">🗺️</span>
+      <h2>Results are not out yet</h2>
+      <p class="muted">Check back after the hunt.</p>
     </div>
     <div class="card" id="board" hidden>
+      <h2>Leaderboard</h2>
       <table>
-        <thead><tr><th>Rank</th><th>Team</th><th>Correct</th><th>Score</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Team</th><th>Solved</th><th>Points</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
-    <p class="center muted"><a href="/">Back to login</a></p>
+    <p class="center"><a href="/">Back to login</a></p>
   </main>
   <script type="module">
     import { api, $, esc } from '/api.js';
@@ -28,7 +30,10 @@
     $('not-yet').hidden = data.published;
     $('board').hidden = !data.published;
     $('rows').innerHTML = data.rows
-      .map((r) => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.correct}</td><td><strong>${r.score}</strong></td></tr>`)
+      .map(
+        (r) =>
+          `<tr class="${r.rank === 1 && r.score > 0 ? 'winner' : ''}"><td>${r.rank === 1 && r.score > 0 ? '🏆' : r.rank}</td><td>${esc(r.name)}</td><td>${r.solved}</td><td><strong>${r.score}</strong></td></tr>`
+      )
       .join('');
   </script>
 </body>

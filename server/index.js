@@ -23,7 +23,8 @@ app.use('/api/admin', require('./routes/admin'));
 
 app.get('/api/leaderboard', async (req, res) => {
   const settings = await getSettings();
-  res.json({ published: settings.published, rows: settings.published ? await leaderboard() : [] });
+  const rows = settings.published ? await leaderboard() : [];
+  res.json({ published: settings.published, rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved })) });
 });
 
 app.use((req, res, next) => {
@@ -36,6 +37,7 @@ app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['htm
 
 app.use((err, req, res, next) => {
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Photo is too big. Maximum is 10 MB.' });
+  if (err.code === 11000) return res.status(409).json({ error: 'This answer was already sent.' });
   if (!err.status) console.error(err);
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong. Please try again.' });
 });
@@ -43,6 +45,9 @@ app.use((err, req, res, next) => {
 async function start(uri) {
   await mongoose.connect(uri || process.env.MONGODB_URI);
   await getSettings();
+  await Question.collection.updateMany({ answerType: { $exists: false }, needsPhoto: true }, { $set: { answerType: 'photo' } });
+  await Question.collection.updateMany({ answerType: { $exists: false } }, { $set: { answerType: 'any' } });
+  await Question.collection.updateMany({}, { $unset: { needsPhoto: '', bonus: '', bonusPoints: '', bonusMinutes: '' } });
   if (!(await Team.exists({}))) {
     for (const t of require('./teams')) {
       await Team.create({ name: t.name, nameKey: t.name.toLowerCase(), passwordHash: await bcrypt.hash(t.password, 10) });

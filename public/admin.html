@@ -7,239 +7,535 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
+  <header class="wide">
     <div class="inner">
-      <a class="title" href="/admin">Treasure Hunt – Admin</a>
-      <button class="grey" id="logout">Log out</button>
+      <a class="title" href="/admin">TREASURE HUNT<small>ADMIN PANEL</small></a>
+      <button class="small" id="logout">Log out</button>
     </div>
   </header>
+  <main class="wide">
+    <nav class="tabs">
+      <button data-tab="hunt" class="on">🧭 Hunt</button>
+      <button data-tab="add">➕ Add Question</button>
+      <button data-tab="questions">📜 View Questions</button>
+      <button data-tab="teams">🏴‍☠️ Teams<span class="count" id="pending-count" hidden></span></button>
+      <button data-tab="results">🏆 Results</button>
+      <button data-tab="users">🧑‍🤝‍🧑 Add Team</button>
+    </nav>
 
-  <main class="wide" id="admin-page">
-    <div class="card">
-      <h2>Hunt</h2>
-      <p>Status: <strong id="state"></strong> · <span id="counts" class="muted"></span></p>
-      <div class="row">
-        <button id="pause"></button>
-        <button class="grey" id="refresh">Refresh all team screens</button>
-        <button class="red" id="end">End hunt</button>
-        <button class="green" id="publish"></button>
+    <section class="card" id="tab-hunt">
+      <h2>Hunt control</h2>
+      <div class="stats">
+        <div class="stat">Status<b id="state"></b></div>
+        <div class="stat">Teams<b id="team-count"></b></div>
+        <div class="stat">Answers<b id="answer-count"></b></div>
+        <div class="stat">Waiting for review<b id="pending-stat"></b></div>
       </div>
-      <div class="error" id="hunt-error"></div>
-    </div>
+      <div class="row">
+        <button class="green" id="pause"></button>
+        <button class="light" id="refresh">Refresh all team screens</button>
+        <button class="red" id="end">End hunt</button>
+        <button id="publish"></button>
+        <button class="red" id="restart">Restart hunt (testing)</button>
+      </div>
+      <p class="muted">Pause stops teams from sending answers and freezes bonus timers. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
+    </section>
 
-    <div class="card">
-      <h2>Teams</h2>
-      <table>
-        <thead><tr><th>Team</th><th>Answered</th><th></th></tr></thead>
-        <tbody id="teams"></tbody>
-      </table>
-      <form id="team-form" class="row" style="margin-top: 12px">
-        <input id="t-name" placeholder="New team name" aria-label="New team name" required style="flex: 1">
-        <input id="t-password" placeholder="Password" aria-label="Password" required style="flex: 1">
-        <button>Add team</button>
+    <section class="card" id="tab-bonus-settings">
+      <h2>⭐ Bonus clues</h2>
+      <p class="muted" style="margin-top: 0">Every team gets the clues in its own random order. The clues are split into groups (10 by default) and one random clue in each group is a timed bonus, so every team gets the same number of bonuses at different spots. Answer in time for extra points; after the time runs out they can still answer for the normal points.</p>
+      <form class="row" id="bonus-form" style="align-items: flex-end">
+        <div style="flex: 1; min-width: 160px">
+          <label for="b-every">1 bonus in every (clues)</label>
+          <input id="b-every" type="number" min="1" required>
+        </div>
+        <div style="flex: 1; min-width: 140px">
+          <label for="b-points">Extra bonus points</label>
+          <input id="b-points" type="number" min="1" required>
+        </div>
+        <div style="flex: 1; min-width: 140px">
+          <label for="b-minutes">Time limit (minutes)</label>
+          <input id="b-minutes" type="number" min="0.5" step="0.5" required>
+        </div>
+        <button class="green">Save</button>
       </form>
-      <div class="error" id="team-error"></div>
-    </div>
+      <div class="alert error" id="b-error" hidden></div>
+      <div class="alert success" id="b-done" hidden></div>
+    </section>
 
-    <div class="card">
-      <h2>Questions</h2>
-      <table>
-        <thead><tr><th>#</th><th>Question</th><th>Answer</th><th>Points</th><th>Photo</th><th></th></tr></thead>
-        <tbody id="questions"></tbody>
-      </table>
-      <form id="question-form">
-        <h2 id="q-heading" style="margin-top: 20px">Add a question</h2>
-        <label for="q-text">Question</label>
-        <textarea id="q-text" required></textarea>
-        <label for="q-answer">Correct answer</label>
-        <input id="q-answer">
-        <label for="q-points">Points</label>
-        <input id="q-points" type="number" min="1" value="10">
-        <label><input type="checkbox" id="q-photo">Team must upload a photo</label>
-        <div class="error" id="question-error"></div>
+    <section class="card" id="tab-add" hidden>
+      <h2 id="q-heading">Add question</h2>
+      <form id="q-form">
+        <label for="q-text">📜 Clue / question text</label>
+        <textarea id="q-text" placeholder="Enter the treasure clue here..." required></textarea>
+        <div class="row" style="align-items: flex-start">
+          <div style="flex: 1; min-width: 140px">
+            <label for="q-points">🪙 Points</label>
+            <input id="q-points" type="number" min="1" value="10" required>
+          </div>
+          <div style="flex: 3; min-width: 220px">
+            <label for="q-answer">Expected answer (only you see this)</label>
+            <input id="q-answer" placeholder="Optional, shown when you review answers">
+          </div>
+        </div>
+        <label for="q-type">📷 How teams answer</label>
+        <select id="q-type">
+          <option value="any">Text or photo (either one)</option>
+          <option value="text">Text only</option>
+          <option value="photo">Photo only</option>
+          <option value="both">Text and photo (both needed)</option>
+        </select>
+        <label for="q-image">🗺 Clue picture (optional)</label>
+        <input id="q-image" type="file" accept="image/*">
+        <div class="row" id="q-current-image" hidden>
+          <span class="muted">This clue has a picture.</span>
+          <label class="check"><input id="q-remove-image" type="checkbox">Remove it</label>
+        </div>
+        <div class="alert error" id="q-error" hidden></div>
+        <div class="alert success" id="q-done" hidden></div>
         <div class="row" style="margin-top: 16px">
-          <button id="q-save">Add question</button>
-          <button type="button" class="grey" id="q-cancel" hidden>Cancel</button>
+          <button class="green" id="q-save">Add question</button>
+          <button type="button" class="light" id="q-cancel" hidden>Cancel editing</button>
         </div>
       </form>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Answers</h2>
-      <p class="muted">Answers that match the correct answer are marked automatically. Click to change.</p>
-      <table>
-        <thead><tr><th>Team</th><th>#</th><th>Their answer</th><th>Correct answer</th><th>Photo</th><th>Result</th></tr></thead>
-        <tbody id="answers"></tbody>
-      </table>
-    </div>
+    <section class="card" id="tab-questions" hidden>
+      <div class="row between">
+        <h2>All questions</h2>
+        <input id="q-search" placeholder="🔍 Search clues…" style="max-width: 280px">
+      </div>
+      <div class="alert success" id="list-done" hidden></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Clue</th><th>Points</th><th>Type</th><th></th></tr></thead>
+          <tbody id="questions"></tbody>
+        </table>
+      </div>
+    </section>
 
-    <div class="card">
-      <h2>Leaderboard</h2>
-      <table>
-        <thead><tr><th>Rank</th><th>Team</th><th>Correct</th><th>Score</th></tr></thead>
-        <tbody id="leaderboard"></tbody>
-      </table>
-    </div>
+    <section id="tab-teams" hidden>
+      <div class="split">
+        <div class="card">
+          <h2>Teams</h2>
+          <input id="team-search" placeholder="🔍 Search teams…" style="margin-bottom: 12px">
+          <div class="team-list" id="team-list"></div>
+        </div>
+        <div class="card">
+          <h2 id="review-title">Select a team to view their answers</h2>
+          <div id="review"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="tab-results" hidden>
+      <div class="row between">
+        <h2>Leaderboard</h2>
+        <button class="small light" id="results-refresh">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Team</th><th>Points</th><th>Solved</th><th>Last submission</th></tr></thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="tab-users" hidden>
+      <h2>Add team</h2>
+      <form class="row" id="team-form" style="align-items: flex-end">
+        <div style="flex: 2; min-width: 180px">
+          <label for="t-name">Team name</label>
+          <input id="t-name" placeholder="e.g. thecluemafia" required>
+        </div>
+        <div style="flex: 1; min-width: 140px">
+          <label for="t-password">Password</label>
+          <input id="t-password" required>
+        </div>
+        <button class="green">Create team</button>
+      </form>
+      <div class="alert error" id="t-error" hidden></div>
+      <div class="table-wrap" style="margin-top: 16px">
+        <table>
+          <thead><tr><th>Team</th><th>Answered</th><th>Points</th><th></th></tr></thead>
+          <tbody id="teams"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
-
   <script type="module">
     import { api, $, esc } from '/api.js';
 
+    let tab = 'hunt';
     let questions = [];
+    let teams = [];
     let editingId = null;
+    let selectedTeam = null;
+    let bonusLoaded = false;
 
-    function editQuestion(q) {
-      editingId = q ? q._id : null;
-      $('q-heading').textContent = q ? 'Edit question' : 'Add a question';
-      $('q-save').textContent = q ? 'Save changes' : 'Add question';
-      $('q-cancel').hidden = !q;
-      $('q-text').value = q ? q.text : '';
-      $('q-answer').value = q ? q.answer : '';
-      $('q-points').value = q ? q.points : 10;
-      $('q-photo').checked = q ? q.needsPhoto : false;
-      $('question-error').textContent = '';
-      if (q) $('question-form').scrollIntoView({ behavior: 'smooth' });
+    function setAlert(id, message) {
+      $(id).textContent = message;
+      $(id).hidden = !message;
     }
 
-    async function loadAll() {
-      const status = await api('/api/admin/status');
-      $('state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[status.state];
-      $('counts').textContent = `${status.teams} teams · ${status.answers} answers`;
-      $('end').disabled = status.state === 'ended';
-      $('pause').textContent = status.state === 'paused' ? 'Resume hunt' : 'Pause hunt';
-      $('pause').dataset.state = status.state;
-      $('pause').disabled = status.state === 'ended';
-      $('publish').textContent = status.published ? 'Hide results' : 'Publish results';
-      $('publish').dataset.published = status.published;
-
-      const teams = await api('/api/admin/teams');
-      $('teams').innerHTML =
-        teams
-          .map(
-            (t) => `<tr>
-              <td>${esc(t.name)}</td>
-              <td>${t.done} of ${t.total}</td>
-              <td><div class="row nowrap"><button class="grey" data-reset="${t.id}" data-name="${esc(t.name)}">Reset password</button><button class="grey" data-remove="${t.id}" data-name="${esc(t.name)}">Delete</button></div></td>
-            </tr>`
-          )
-          .join('') || '<tr><td colspan="3" class="muted">No teams yet.</td></tr>';
-
-      questions = await api('/api/admin/questions');
-      $('questions').innerHTML =
-        questions
-          .map(
-            (q, i) => `<tr>
-              <td>${i + 1}</td>
-              <td>${esc(q.text)}</td>
-              <td>${esc(q.answer)}</td>
-              <td>${q.points}</td>
-              <td>${q.needsPhoto ? 'Required' : 'Optional'}</td>
-              <td><div class="row nowrap"><button class="grey" data-edit="${q._id}">Edit</button><button class="grey" data-delete="${q._id}">Delete</button></div></td>
-            </tr>`
-          )
-          .join('') || '<tr><td colspan="6" class="muted">No questions yet.</td></tr>';
-
-      const answers = await api('/api/admin/answers');
-      $('answers').innerHTML =
-        answers
-          .map(
-            (a) => `<tr>
-              <td>${esc(a.teamName)}</td>
-              <td>${a.questionNumber}</td>
-              <td>${esc(a.text)}</td>
-              <td>${esc(a.question ? a.question.answer : '')}</td>
-              <td>${a.photo ? `<a href="${esc(a.photo)}" target="_blank">View</a>` : '—'}</td>
-              <td><button class="grey" data-answer="${a._id}" data-correct="${a.correct}"><span class="tag ${a.correct ? 'yes' : 'no'}">${a.correct ? 'Correct' : 'Wrong'}</span></button></td>
-            </tr>`
-          )
-          .join('') || '<tr><td colspan="6" class="muted">No answers yet.</td></tr>';
-
-      const board = await api('/api/admin/leaderboard');
-      $('leaderboard').innerHTML =
-        board.map((r) => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.correct}</td><td><strong>${r.score}</strong></td></tr>`).join('') ||
-        '<tr><td colspan="4" class="muted">No teams yet.</td></tr>';
-    }
-
-    async function action(fn, errorBox) {
-      $(errorBox).textContent = '';
+    async function run(action) {
       try {
-        await fn();
-        await loadAll();
+        await action();
       } catch (err) {
-        $(errorBox).textContent = err.message;
+        if (err.status === 401) location.href = '/';
+        else alert(err.message);
       }
     }
+
+    function openTab(name) {
+      tab = name;
+      for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+      for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== `tab-${name}` && !(name === 'hunt' && s.id === 'tab-bonus-settings');
+      setAlert('list-done', '');
+      return refresh();
+    }
+
+    async function loadStatus() {
+      const s = await api('/api/admin/status');
+      $('state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[s.state];
+      $('team-count').textContent = s.teams;
+      $('answer-count').textContent = s.answers;
+      $('pending-stat').textContent = s.pending;
+      $('pending-count').textContent = s.pending;
+      $('pending-count').hidden = !s.pending;
+      $('pause').textContent = s.state === 'paused' ? 'Resume hunt' : 'Pause hunt';
+      $('pause').dataset.state = s.state;
+      $('pause').disabled = s.state === 'ended';
+      $('end').disabled = s.state === 'ended';
+      $('publish').textContent = s.published ? 'Hide results' : 'Publish results';
+      $('publish').dataset.published = s.published;
+      if (!bonusLoaded) {
+        $('b-every').value = s.bonusEvery;
+        $('b-points').value = s.bonusPoints;
+        $('b-minutes').value = s.bonusMinutes;
+        bonusLoaded = true;
+      }
+    }
+
+    function questionType(q) {
+      return [`<span class="tag">${{ any: 'Text or photo', text: 'Text only', photo: 'Photo only', both: 'Text + photo' }[q.answerType]}</span>`, q.image ? '<span class="tag">Picture</span>' : '']
+        .join(' ');
+    }
+
+    function drawQuestions() {
+      const term = $('q-search').value.trim().toLowerCase();
+      $('questions').innerHTML =
+        questions
+          .map((q, i) => ({ q, i }))
+          .filter(({ q }) => !term || q.text.toLowerCase().includes(term))
+          .map(
+            ({ q, i }) => `<tr id="row-${q._id}">
+              <td>${i + 1}</td>
+              <td style="white-space: pre-line">${esc(q.text)}${q.answer ? `<div class="muted">Answer: ${esc(q.answer)}</div>` : ''}</td>
+              <td>${q.points}</td>
+              <td>${questionType(q)}</td>
+              <td><div class="row nowrap">
+                <button class="small light" data-edit="${q._id}">Edit</button>
+                <button class="small red" data-delete="${q._id}">Delete</button>
+              </div></td>
+            </tr>`
+          )
+          .join('') || '<tr><td colspan="5" class="muted">No questions found.</td></tr>';
+    }
+
+    async function loadQuestions() {
+      questions = await api('/api/admin/questions');
+      drawQuestions();
+    }
+
+    function drawTeamList() {
+      const term = $('team-search').value.trim().toLowerCase();
+      $('team-list').innerHTML =
+        teams
+          .filter((t) => !term || t.name.toLowerCase().includes(term))
+          .map(
+            (t) => `<button data-team="${t.id}" class="${t.id === selectedTeam ? 'on' : ''}">
+              <span>${esc(t.name)}</span>
+              <span>${t.score} pts${t.pending ? ` · ${t.pending} new` : ''}</span>
+            </button>`
+          )
+          .join('') || '<p class="muted">No teams found.</p>';
+    }
+
+    async function loadReview() {
+      const team = teams.find((t) => t.id === selectedTeam);
+      if (!team) {
+        selectedTeam = null;
+        $('review-title').textContent = 'Select a team to view their answers';
+        $('review').innerHTML = '';
+        return;
+      }
+      const answers = await api(`/api/admin/teams/${team.id}/answers`);
+      $('review-title').textContent = `${team.name} – ${team.score} points`;
+      $('review').innerHTML =
+        answers
+          .map((a) => {
+            const q = a.question || { text: '(deleted question)', points: 0 };
+            return `<div class="answer">
+              <div class="row between">
+                <span><span class="tag ${a.status}">${a.status}</span> <span class="coin">${q.points} pts</span>
+                  ${a.bonusEarned ? `<span class="tag bonus">⏱ In time: +${a.bonusEarned} bonus</span>` : ''}
+                  ${a.bonusMissed ? '<span class="tag">Bonus time missed</span>' : ''}</span>
+                <span class="muted">${new Date(a.createdAt).toLocaleTimeString()}</span>
+              </div>
+              <p style="white-space: pre-line; margin: 10px 0 6px"><strong>Clue:</strong> ${esc(q.text)}</p>
+              ${q.answer ? `<div class="hint">Expected: ${esc(q.answer)}</div>` : ''}
+              <p style="margin: 6px 0"><strong>📝 Team's answer:</strong> ${a.text ? esc(a.text) : '<span class="muted">(no text)</span>'}</p>
+              ${a.photo ? `<a href="${a.photo}" target="_blank"><img class="photo" src="${a.photo}" alt="Team photo"></a>` : ''}
+              <div class="row" style="margin-top: 12px">
+                <button class="small green" data-answer="${a._id}" data-status="accepted" ${a.status === 'accepted' ? 'disabled' : ''}>Accept ✓</button>
+                <button class="small red" data-answer="${a._id}" data-status="rejected" ${a.status === 'rejected' ? 'disabled' : ''}>Reject ✕</button>
+              </div>
+            </div>`;
+          })
+          .join('') || '<p class="muted">This team has not sent any answers yet.</p>';
+    }
+
+    async function loadTeams() {
+      teams = await api('/api/admin/teams');
+      if (tab === 'teams') {
+        drawTeamList();
+        await loadReview();
+      }
+      if (tab === 'users') {
+        $('teams').innerHTML =
+          teams
+            .map(
+              (t) => `<tr>
+                <td>${esc(t.name)}</td>
+                <td>${t.answered} of ${t.total}</td>
+                <td>${t.score}</td>
+                <td><div class="row nowrap">
+                  <button class="small light" data-reset="${t.id}" data-name="${esc(t.name)}">Reset password</button>
+                  <button class="small red" data-remove="${t.id}" data-name="${esc(t.name)}">Delete</button>
+                </div></td>
+              </tr>`
+            )
+            .join('') || '<tr><td colspan="4" class="muted">No teams yet.</td></tr>';
+      }
+    }
+
+    async function loadResults() {
+      const rows = await api('/api/admin/leaderboard');
+      $('results').innerHTML =
+        rows
+          .map(
+            (r) => `<tr class="${r.rank === 1 && r.score > 0 ? 'winner' : ''}">
+              <td>${r.rank === 1 && r.score > 0 ? '🏆' : r.rank}</td>
+              <td>${esc(r.name)}${r.rank === 1 && r.score > 0 ? ' <span class="tag accepted">WINNER</span>' : ''}</td>
+              <td><strong>${r.score}</strong></td>
+              <td>${r.solved}</td>
+              <td>${r.last ? new Date(r.last).toLocaleTimeString() : '–'}</td>
+            </tr>`
+          )
+          .join('') || '<tr><td colspan="5" class="muted">No teams yet.</td></tr>';
+    }
+
+    function refresh() {
+      return run(async () => {
+        await loadStatus();
+        if (tab === 'questions') await loadQuestions();
+        if (tab === 'teams' || tab === 'users') await loadTeams();
+        if (tab === 'results') await loadResults();
+      });
+    }
+
+    function resetQuestionForm() {
+      editingId = null;
+      $('q-form').reset();
+      $('q-points').value = 10;
+      $('q-heading').textContent = 'Add question';
+      $('q-save').textContent = 'Add question';
+      $('q-cancel').hidden = true;
+      $('q-current-image').hidden = true;
+      setAlert('q-error', '');
+    }
+
+    function editQuestion(q) {
+      editingId = q._id;
+      $('q-text').value = q.text;
+      $('q-points').value = q.points;
+      $('q-answer').value = q.answer;
+      $('q-type').value = q.answerType;
+      $('q-image').value = '';
+      $('q-remove-image').checked = false;
+      $('q-current-image').hidden = !q.image;
+      $('q-heading').textContent = 'Edit question';
+      $('q-save').textContent = 'Save changes';
+      $('q-cancel').hidden = false;
+      setAlert('q-error', '');
+      setAlert('q-done', '');
+      openTab('add');
+    }
+
+    for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => openTab(b.dataset.tab);
+
+    $('pause').onclick = () =>
+      run(async () => {
+        await api($('pause').dataset.state === 'paused' ? '/api/admin/resume' : '/api/admin/pause', 'POST');
+        await loadStatus();
+      });
+
+    $('refresh').onclick = () =>
+      run(async () => {
+        if (!confirm('Reload every team screen now? Anything a team has typed but not sent will be cleared.')) return;
+        await api('/api/admin/refresh', 'POST');
+        alert('Done. Team screens will reload within 5 seconds.');
+      });
+
+    $('end').onclick = () =>
+      run(async () => {
+        if (!confirm('End the hunt? Teams will no longer be able to send answers.')) return;
+        await api('/api/admin/end', 'POST');
+        await loadStatus();
+      });
+
+    $('restart').onclick = () =>
+      run(async () => {
+        if (!confirm('Restart the hunt? ALL answers and scores will be deleted and every team starts again from clue 1 with a new random order. Teams and questions are kept. This cannot be undone.')) return;
+        await api('/api/admin/restart', 'POST');
+        await refresh();
+        alert('Hunt restarted. Team screens will reload within 5 seconds.');
+      });
+
+    $('publish').onclick = () =>
+      run(async () => {
+        await api('/api/admin/publish', 'POST', { published: $('publish').dataset.published !== 'true' });
+        await loadStatus();
+      });
+
+    $('q-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('q-error', '');
+        setAlert('q-done', '');
+        const form = new FormData();
+        form.append('text', $('q-text').value);
+        form.append('points', $('q-points').value);
+        form.append('answer', $('q-answer').value);
+        form.append('answerType', $('q-type').value);
+        form.append('removeImage', $('q-remove-image').checked);
+        if ($('q-image').files[0]) form.append('image', $('q-image').files[0]);
+        try {
+          await api(editingId ? `/api/admin/questions/${editingId}` : '/api/admin/questions', editingId ? 'PUT' : 'POST', form);
+        } catch (err) {
+          if (err.status === 401) throw err;
+          return setAlert('q-error', err.message);
+        }
+        const editedId = editingId;
+        resetQuestionForm();
+        if (!editedId) return setAlert('q-done', 'Question added!');
+        await openTab('questions');
+        setAlert('list-done', 'Question updated!');
+        const row = $(`row-${editedId}`);
+        if (row) {
+          row.scrollIntoView({ block: 'center' });
+          row.classList.add('flash');
+        }
+      });
+    };
+
+    $('q-cancel').onclick = () => {
+      resetQuestionForm();
+      openTab('questions');
+    };
+
+    $('bonus-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('b-error', '');
+        setAlert('b-done', '');
+        try {
+          await api('/api/admin/bonus', 'POST', { every: $('b-every').value, points: $('b-points').value, minutes: $('b-minutes').value });
+        } catch (err) {
+          if (err.status === 401) throw err;
+          return setAlert('b-error', err.message);
+        }
+        setAlert('b-done', 'Bonus settings saved.');
+      });
+    };
+
+    $('q-search').oninput = drawQuestions;
+    $('team-search').oninput = drawTeamList;
+    $('results-refresh').onclick = refresh;
+
+    $('questions').onclick = (e) => {
+      const edit = e.target.closest('[data-edit]');
+      const del = e.target.closest('[data-delete]');
+      if (edit) editQuestion(questions.find((q) => q._id === edit.dataset.edit));
+      if (del)
+        run(async () => {
+          if (!confirm('Delete this question? Answers sent for it will be deleted too.')) return;
+          await api(`/api/admin/questions/${del.dataset.delete}`, 'DELETE');
+          await loadQuestions();
+        });
+    };
+
+    $('team-list').onclick = (e) => {
+      const b = e.target.closest('[data-team]');
+      if (!b) return;
+      selectedTeam = b.dataset.team;
+      drawTeamList();
+      run(loadReview);
+    };
+
+    $('review').onclick = (e) => {
+      const b = e.target.closest('[data-answer]');
+      if (!b) return;
+      run(async () => {
+        await api(`/api/admin/answers/${b.dataset.answer}`, 'POST', { status: b.dataset.status });
+        await loadStatus();
+        await loadTeams();
+      });
+    };
+
+    $('team-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('t-error', '');
+        try {
+          await api('/api/admin/teams', 'POST', { name: $('t-name').value, password: $('t-password').value });
+        } catch (err) {
+          if (err.status === 401) throw err;
+          return setAlert('t-error', err.message);
+        }
+        $('team-form').reset();
+        await refresh();
+      });
+    };
+
+    $('teams').onclick = (e) => {
+      const reset = e.target.closest('[data-reset]');
+      const remove = e.target.closest('[data-remove]');
+      if (reset)
+        run(async () => {
+          const password = prompt(`New password for ${reset.dataset.name}:`);
+          if (password === null) return;
+          await api(`/api/admin/teams/${reset.dataset.reset}/password`, 'POST', { password });
+          alert(`Password changed for ${reset.dataset.name}.`);
+        });
+      if (remove)
+        run(async () => {
+          if (!confirm(`Delete ${remove.dataset.name}? All their answers will be deleted too.`)) return;
+          await api(`/api/admin/teams/${remove.dataset.remove}`, 'DELETE');
+          await refresh();
+        });
+    };
 
     $('logout').onclick = async () => {
       await api('/api/admin/logout', 'POST');
       location.href = '/';
     };
 
-    $('pause').onclick = () => action(() => api($('pause').dataset.state === 'paused' ? '/api/admin/resume' : '/api/admin/pause', 'POST'), 'hunt-error');
-    $('refresh').onclick = () =>
-      confirm('Reload the page on every team screen? Anything they have typed but not sent will be cleared.') &&
-      action(async () => {
-        await api('/api/admin/refresh', 'POST');
-        alert('Done. Team screens will reload within 5 seconds.');
-      }, 'hunt-error');
-    $('end').onclick = () => confirm('End the hunt? Teams will not be able to answer any more.') && action(() => api('/api/admin/end', 'POST'), 'hunt-error');
-    $('publish').onclick = () => action(() => api('/api/admin/publish', 'POST', { published: $('publish').dataset.published !== 'true' }), 'hunt-error');
-
-    $('question-form').onsubmit = (e) => {
-      e.preventDefault();
-      const body = {
-        text: $('q-text').value,
-        answer: $('q-answer').value,
-        points: $('q-points').value,
-        needsPhoto: $('q-photo').checked,
-      };
-      action(async () => {
-        if (editingId) await api(`/api/admin/questions/${editingId}`, 'PUT', body);
-        else await api('/api/admin/questions', 'POST', body);
-        editQuestion(null);
-      }, 'question-error');
-    };
-
-    $('q-cancel').onclick = () => editQuestion(null);
-
-    $('team-form').onsubmit = (e) => {
-      e.preventDefault();
-      action(async () => {
-        await api('/api/admin/teams', 'POST', { name: $('t-name').value, password: $('t-password').value });
-        $('team-form').reset();
-      }, 'team-error');
-    };
-
-    document.addEventListener('click', (e) => {
-      const button = e.target.closest('button');
-      if (!button) return;
-      if (button.dataset.edit) editQuestion(questions.find((q) => q._id === button.dataset.edit));
-      if (button.dataset.reset) {
-        const password = prompt(`New password for ${button.dataset.name}:`);
-        if (password) {
-          action(async () => {
-            await api(`/api/admin/teams/${button.dataset.reset}/password`, 'POST', { password });
-            alert(`Password for ${button.dataset.name} changed.`);
-          }, 'team-error');
-        }
-      }
-      if (button.dataset.remove && confirm(`Delete ${button.dataset.name} and all their answers?`)) {
-        action(() => api(`/api/admin/teams/${button.dataset.remove}`, 'DELETE'), 'team-error');
-      }
-      if (button.dataset.delete && confirm('Delete this question?')) {
-        action(() => api(`/api/admin/questions/${button.dataset.delete}`, 'DELETE'), 'question-error');
-      }
-      if (button.dataset.answer) {
-        action(() => api(`/api/admin/answers/${button.dataset.answer}`, 'POST', { correct: button.dataset.correct !== 'true' }), 'hunt-error');
-      }
-    });
-
-    try {
-      await loadAll();
-    } catch {
-      location.href = '/';
-    }
-    setInterval(() => loadAll().catch(() => {}), 10000);
+    refresh();
+    setInterval(() => {
+      if (tab !== 'add') refresh();
+    }, 10000);
   </script>
 </body>
 </html>
