@@ -63,7 +63,90 @@ async function getSettings() {
     const doc = await Settings.findOneAndUpdate({}, { $setOnInsert: { state: 'live' } }, { upsert: true, new: true });
     memory.settings = doc.toObject();
   }
-  return memory.settings;
+  const settings = memory.settings;
+  if (settings.state === 'live' && settings.clockStart && clockOf(settings).left <= 0) {
+    await finishHunt();
+    return getSettings();
+  }
+  return settings;
+}
+
+function clockOf(settings) {
+  const total = Math.round((settings.huntMinutes || 0) * 60);
+  if (!settings.clockStart) return { started: false, running: false, total, elapsed: 0, left: total };
+  let end = Date.now();
+  if (settings.state === 'ended' && settings.endedAt) end = new Date(settings.endedAt).getTime();
+  if (settings.state === 'paused' && settings.pausedAt) end = new Date(settings.pausedAt).getTime();
+  const elapsed = Math.min(total, Math.max(0, Math.floor((end - new Date(settings.clockStart).getTime()) / 1000)));
+  return { started: true, running: settings.state === 'live', total, elapsed, left: Math.max(0, total - elapsed) };
+}
+
+function autoAnswer(team, settings) {
+  const qid = team.draftQuestion && String(team.draftQuestion);
+  if (!qid || qid !== String(team.current) || !(team.draftText || team.draftPhoto)) return null;
+  const at = settings.endedAt ? new Date(settings.endedAt).getTime() : Date.now();
+  const onTime = Boolean(team.currentBonus && team.shownAt && at < new Date(team.shownAt).getTime() + settings.bonusMinutes * 60000);
+  return {
+    filter: { team: team._id, question: qid },
+    update: {
+      $set: {
+        teamName: team.name,
+        text: team.draftText || '',
+        photo: team.draftPhoto || '',
+        auto: true,
+        bonusEarned: onTime ? settings.bonusPoints : 0,
+        bonusMissed: Boolean(team.currentBonus) && !onTime,
+      },
+      $setOnInsert: { status: 'pending' },
+    },
+  };
+}
+
+async function saveAutoAnswers(teams, settings) {
+  const jobs = teams.map((t) => autoAnswer(t, settings)).filter(Boolean);
+  if (!jobs.length) return 0;
+  const sent = await Answer.find({ $or: jobs.map((j) => j.filter), auto: { $ne: true } }, 'team question').lean();
+  const skip = new Set(sent.map((a) => `${a.team}:${a.question}`));
+  const ops = jobs
+    .filter((j) => !skip.has(`${j.filter.team}:${j.filter.question}`))
+    .map((j) => ({ updateOne: { filter: { ...j.filter, auto: { $ne: false } }, update: j.update, upsert: true } }));
+  if (!ops.length) return 0;
+  await Answer.bulkWrite(ops, { ordered: false }).catch((err) => {
+    if (!err.writeErrors || err.writeErrors.some((e) => e.code !== 11000)) throw err;
+  });
+  return ops.length;
+}
+
+let ending = null;
+
+function finishHunt() {
+  if (!ending) {
+    ending = (async () => {
+      const current = await Settings.findOne().lean();
+      if (!current || current.state === 'ended') {
+        memory.settings = null;
+        return;
+      }
+      const now = new Date();
+      const change = { state: 'ended', endedAt: now, pausedAt: null };
+      if (current.state === 'paused' && current.pausedAt) {
+        const pausedFor = now.getTime() - new Date(current.pausedAt).getTime();
+        if (current.clockStart) change.clockStart = new Date(new Date(current.clockStart).getTime() + pausedFor);
+        await Team.updateMany({ shownAt: { $ne: null } }, [{ $set: { shownAt: { $add: ['$shownAt', pausedFor] } } }]);
+      }
+      await Settings.updateOne({}, change);
+      memory.settings = null;
+      const settings = await getSettings();
+      const teams = await Team.find({ draftQuestion: { $ne: null } }).lean();
+      const saved = await saveAutoAnswers(teams, settings);
+      memory.teams.clear();
+      memory.board = null;
+      console.log(`Hunt ended. ${saved} unsent answers were submitted automatically.`);
+    })().finally(() => {
+      ending = null;
+    });
+  }
+  return ending;
 }
 
 async function updateSettings(change) {
@@ -88,10 +171,12 @@ function questionsChanged() {
 async function loadTeam(id) {
   const team = await Team.findById(id).lean();
   if (!team) return null;
-  const answers = await Answer.find({ team: team._id }, 'question').lean();
+  const answers = await Answer.find({ team: team._id }, 'question auto').lean();
   team.order = (team.order || []).map(String);
   team.current = team.current ? String(team.current) : null;
+  team.draftQuestion = team.draftQuestion ? String(team.draftQuestion) : null;
   team.answered = new Set(answers.map((a) => String(a.question)));
+  team.autoSent = answers.some((a) => a.auto);
   return team;
 }
 
@@ -186,6 +271,9 @@ module.exports = {
   cloudinary,
   getSettings,
   updateSettings,
+  clockOf,
+  finishHunt,
+  saveAutoAnswers,
   getQuestions,
   questionsChanged,
   getTeam,

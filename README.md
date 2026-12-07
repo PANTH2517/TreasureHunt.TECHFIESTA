@@ -72,3 +72,6 @@ vercel.json             Vercel pages settings, sends /api to Render
 4. In **Teams** the admin opens a team and presses **Accept** or **Reject** on each answer. Only accepted answers score points.
 5. **Results** shows the leaderboard (points, then clues solved, then earliest finish).
 6. **Hunt** tab: pause/resume, refresh all team screens, end the hunt, publish results for teams.
+7. **Hunt clock** (Hunt tab): set the hunt length in minutes and press **Start clock now**. Teams see time done and time left. Pausing freezes the clock. When the time is up the hunt ends by itself.
+8. Nothing typed is lost: answers being typed and attached photos are saved on the server as the team works. When the hunt ends (by the clock or **End hunt**), any unsent answer for a team's last clue is submitted for them and marked **Auto-submitted** in the Teams tab.
+9. Bonus timers start only after the clue has finished decrypting on the team's screen, so no bonus time is lost.

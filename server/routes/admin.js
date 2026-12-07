@@ -7,6 +7,8 @@ const {
   saveImage,
   getSettings,
   updateSettings,
+  clockOf,
+  finishHunt,
   getQuestions,
   questionsChanged,
   teamsChanged,
@@ -43,7 +45,26 @@ router.get('/status', async (req, res) => {
     bonusEvery: settings.bonusEvery,
     bonusPoints: settings.bonusPoints,
     bonusMinutes: settings.bonusMinutes,
+    huntMinutes: settings.huntMinutes,
+    clock: clockOf(settings),
   });
+});
+
+router.post('/clock', async (req, res) => {
+  const minutes = Number(req.body.minutes);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 24 * 60) throw fail(400, 'Hunt length must be a whole number of minutes, from 1 to 1440.');
+  const settings = await getSettings();
+  if (settings.state === 'ended') throw fail(409, 'The hunt has already ended.');
+  await updateSettings({ huntMinutes: minutes });
+  res.json({ ok: true });
+});
+
+router.post('/clock/start', async (req, res) => {
+  const settings = await getSettings();
+  if (settings.state !== 'live') throw fail(409, 'The hunt must be running to start the clock.');
+  if (settings.clockStart) throw fail(409, 'The clock is already running.');
+  await updateSettings({ clockStart: new Date() });
+  res.json({ ok: true });
 });
 
 router.post('/bonus', async (req, res) => {
@@ -70,7 +91,9 @@ router.post('/resume', async (req, res) => {
   const pausedFor = settings.pausedAt ? Date.now() - settings.pausedAt.getTime() : 0;
   await Team.updateMany({ shownAt: { $ne: null } }, [{ $set: { shownAt: { $add: ['$shownAt', pausedFor] } } }]);
   teamsChanged();
-  await updateSettings({ state: 'live', pausedAt: null });
+  const change = { state: 'live', pausedAt: null };
+  if (settings.clockStart) change.clockStart = new Date(new Date(settings.clockStart).getTime() + pausedFor);
+  await updateSettings(change);
   res.json({ ok: true });
 });
 
@@ -82,15 +105,21 @@ router.post('/refresh', async (req, res) => {
 router.post('/end', async (req, res) => {
   const settings = await getSettings();
   if (settings.state === 'ended') throw fail(409, 'The hunt has already ended.');
-  await updateSettings({ state: 'ended' });
+  await finishHunt();
   res.json({ ok: true });
 });
 
 router.post('/restart', async (req, res) => {
   await Answer.deleteMany({});
-  await Team.updateMany({}, { $set: { order: [] }, $unset: { current: '', shownAt: '', currentBonus: '', seed: '', finishedAt: '' } });
+  await Team.updateMany(
+    {},
+    {
+      $set: { order: [], draftText: '', draftPhoto: '' },
+      $unset: { current: '', shownAt: '', currentBonus: '', seed: '', finishedAt: '', draftQuestion: '', draftAt: '' },
+    }
+  );
   teamsChanged();
-  await updateSettings({ state: 'live', published: false, pausedAt: null, refreshAt: Date.now() });
+  await updateSettings({ state: 'live', published: false, pausedAt: null, clockStart: null, endedAt: null, refreshAt: Date.now() });
   res.json({ ok: true });
 });
 

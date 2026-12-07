@@ -14,6 +14,10 @@ const Team = mongoose.model(
     currentBonus: { type: Boolean, default: false },
     seed: Number,
     finishedAt: Date,
+    draftQuestion: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
+    draftText: { type: String, default: '' },
+    draftPhoto: { type: String, default: '' },
+    draftAt: Date,
   })
 );
 
@@ -38,6 +42,7 @@ const answerSchema = new mongoose.Schema(
     photo: String,
     bonusEarned: { type: Number, default: 0 },
     bonusMissed: { type: Boolean, default: false },
+    auto: { type: Boolean, default: false },
     status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
   },
   { timestamps: true }
@@ -56,6 +61,9 @@ const Settings = mongoose.model(
     bonusEvery: { type: Number, default: 10 },
     bonusPoints: { type: Number, default: 5 },
     bonusMinutes: { type: Number, default: 5 },
+    huntMinutes: { type: Number, default: 120 },
+    clockStart: Date,
+    endedAt: Date,
   })
 );
 

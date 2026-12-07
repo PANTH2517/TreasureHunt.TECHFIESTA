@@ -1,7 +1,22 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { Team, Answer } = require('../models');
-const { fail, upload, saveImage, getSettings, getQuestions, getTeam, teamsChanged, setCookie, readCookie } = require('../common');
+const {
+  fail,
+  upload,
+  saveImage,
+  getSettings,
+  clockOf,
+  saveAutoAnswers,
+  getQuestions,
+  getTeam,
+  teamsChanged,
+  setCookie,
+  readCookie,
+} = require('../common');
+
+const DECRYPT_GRACE_MS = 4000;
+const LATE_DRAFT_MS = 120000;
 
 function shuffle(list) {
   for (let i = list.length - 1; i > 0; i--) {
@@ -39,7 +54,7 @@ async function trail(team, settings) {
   const next = nextId ? byId.get(nextId) : null;
   if (settings.state === 'live' && next && team.current !== nextId) {
     team.current = nextId;
-    team.shownAt = new Date();
+    team.shownAt = new Date(Date.now() + DECRYPT_GRACE_MS);
     team.currentBonus = isBonusSpot(team.seed, done, team.order.length, settings.bonusEvery);
     Object.assign(change, { current: nextId, shownAt: team.shownAt, currentBonus: team.currentBonus });
   }
@@ -83,6 +98,9 @@ router.get('/state', async (req, res) => {
     refreshAt: settings.refreshAt,
     total: t.total,
     done: t.done,
+    clock: clockOf(settings),
+    autoSent: Boolean(req.team.autoSent),
+    draft: q && req.team.draftQuestion === String(q._id) ? { text: req.team.draftText || '', photo: req.team.draftPhoto || '' } : null,
     question: q && {
       id: q._id,
       number: t.done + 1,
@@ -98,6 +116,27 @@ router.get('/state', async (req, res) => {
   });
 });
 
+router.post('/draft', upload.single('photo'), async (req, res) => {
+  const settings = await getSettings();
+  const team = req.team;
+  const qid = String(req.body.questionId || '');
+  if (!qid || team.current !== qid) throw fail(409, 'This clue has changed.');
+  const late = settings.state === 'ended';
+  if (late && (!settings.endedAt || Date.now() - new Date(settings.endedAt).getTime() > LATE_DRAFT_MS)) throw fail(409, 'The hunt has ended.');
+  if (!late && team.answered.has(qid)) return res.json({ ok: true });
+  const change = { draftQuestion: qid, draftAt: new Date() };
+  if (team.draftQuestion !== qid) Object.assign(change, { draftText: '', draftPhoto: '' });
+  if (req.body.text !== undefined) change.draftText = String(req.body.text).slice(0, 5000);
+  if (req.file) change.draftPhoto = await saveImage(req.file);
+  Object.assign(team, change);
+  await Team.updateOne({ _id: team._id }, change);
+  if (late) {
+    await saveAutoAnswers([{ ...team, _id: team._id }], settings);
+    teamsChanged(team._id);
+  }
+  res.json({ ok: true, photo: team.draftPhoto });
+});
+
 router.post('/answer', upload.single('photo'), async (req, res) => {
   const settings = await getSettings();
   if (settings.state === 'paused') throw fail(409, 'The hunt is paused. Your answer is still here, send it again when the hunt resumes.');
@@ -107,12 +146,13 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   const q = t.next;
   if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Refresh the page.');
   const text = q.answerType === 'photo' ? '' : String(req.body.answer || '').trim();
-  const hasPhoto = q.answerType !== 'text' && !!req.file;
+  const savedPhoto = !req.file && team.draftQuestion === String(q._id) ? team.draftPhoto : '';
+  const hasPhoto = q.answerType !== 'text' && (!!req.file || !!savedPhoto);
   if (q.answerType === 'text' && !text) throw fail(400, 'Please type your answer.');
   if (q.answerType === 'photo' && !hasPhoto) throw fail(400, 'Please add a photo.');
   if (q.answerType === 'both' && (!text || !hasPhoto)) throw fail(400, 'This clue needs both a typed answer and a photo.');
   if (q.answerType === 'any' && !text && !hasPhoto) throw fail(400, 'Please type an answer or add a photo.');
-  const photo = hasPhoto ? await saveImage(req.file) : '';
+  const photo = !hasPhoto ? '' : req.file ? await saveImage(req.file) : savedPhoto;
   if (team.answered.has(String(q._id))) throw fail(409, 'This answer was already sent.');
   const onTime = t.bonus && t.secondsLeft > 0;
   team.answered.add(String(q._id));
@@ -130,7 +170,10 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
     teamsChanged(team._id);
     throw err;
   }
-  if (t.done + 1 >= t.total) await Team.updateOne({ _id: team._id }, { finishedAt: new Date() });
+  const clear = { $unset: { draftQuestion: '', draftAt: '' }, $set: { draftText: '', draftPhoto: '' } };
+  if (t.done + 1 >= t.total) clear.$set.finishedAt = new Date();
+  Object.assign(team, { draftQuestion: null, draftText: '', draftPhoto: '' });
+  await Team.updateOne({ _id: team._id }, clear);
   res.json({ ok: true, bonusEarned: onTime ? settings.bonusPoints : 0 });
 });
 

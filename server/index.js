@@ -76,6 +76,7 @@ async function start(uri) {
   }
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(`Treasure Hunt running at http://localhost:${port}`));
+  setInterval(() => getSettings().catch((err) => console.error(err)), 5000);
 }
 
 if (require.main === module) start();

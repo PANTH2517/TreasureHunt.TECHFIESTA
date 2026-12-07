@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="team-page">
+  <div class="floaters" id="floaters" aria-hidden="true"></div>
+  <div class="banner" id="banner" role="status" hidden></div>
   <header>
     <div class="inner">
       <a class="title" href="/play"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg><span><span class="brand">TREASURE HUNT</span><small id="team-name"></small></span></a>
@@ -15,6 +17,19 @@
     </div>
   </header>
   <main>
+    <section class="card hunt-clock" id="hunt-clock" hidden>
+      <div class="clock-top">
+        <span class="clock-label">HUNT TIME</span>
+        <span class="clock-state" id="clock-state"></span>
+      </div>
+      <div class="clock-times">
+        <div><b id="clock-done">0:00:00</b><span>done</span></div>
+        <div class="right"><b id="clock-left">0:00:00</b><span>left</span></div>
+      </div>
+      <div class="clock-bar"><div id="clock-fill"></div></div>
+      <div class="clock-warn" id="clock-warn" hidden></div>
+    </section>
+
     <section class="card hero" id="clue-head" hidden>
       <div class="ring">
         <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -40,6 +55,7 @@
         <span id="timer-text"></span>
         <div class="timer-bar"><div id="timer-fill"></div></div>
       </div>
+      <div class="decrypt" id="decrypt" aria-hidden="true"></div>
       <p class="clue-text" id="q-text"></p>
       <img class="clue-img" id="q-image" alt="Clue picture" hidden>
 
@@ -55,11 +71,13 @@
         <label class="upload" for="photo" id="upload">
           <svg class="camera" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <span id="photo-text">Tap to take or upload a photo</span>
+          <span class="scan-line" aria-hidden="true"></span>
           <input id="photo" type="file" accept="image/*">
           <img id="preview" alt="Your photo" hidden>
         </label>
       </div>
 
+      <div class="saved" id="saved" aria-live="polite"></div>
       <div class="alert error" id="error" hidden></div>
       <button class="full" id="submit">Submit answer</button>
     </form>
@@ -80,6 +98,7 @@
       <span class="big-icon">🏁</span>
       <h2>The hunt is over</h2>
       <p class="muted" id="ended-text"></p>
+      <p class="alert success" id="auto-text" hidden>Time ran out before you pressed Submit, so the answer you had typed or attached for your last clue was submitted for you.</p>
     </div>
   </main>
 
@@ -98,6 +117,15 @@
     let refreshAt = null;
     let bonus = null;
     let celebrated = false;
+    let lastDone = null;
+    let decryptedId = null;
+    let clock = null;
+    let state = null;
+    let endCheck = null;
+    let draftTimer = null;
+    let draftDirty = false;
+    let photoSave = null;
+    let savedPhoto = '';
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function show(id) {
@@ -111,6 +139,9 @@
 
     function clearPhoto() {
       $('photo').value = '';
+      savedPhoto = '';
+      photoSave = null;
+      $('upload').classList.remove('scanning');
       $('preview').hidden = true;
       $('upload').classList.remove('has-photo');
       $('photo-text').textContent = 'Tap to take or upload a photo';
@@ -122,21 +153,78 @@
       el.classList.add(name);
     }
 
-    function decode(el, text) {
-      if (calm) return (el.textContent = text);
-      const glyphs = '#%&@$*+=?<>/01';
-      const start = performance.now();
+    function decode(el, text, hold = 0, done) {
+      el.classList.remove('typed');
+      if (calm) {
+        el.textContent = text;
+        return done && done();
+      }
+      const glyphs = '#%&@$*+=?<>/01ΔΣΩ';
+      const start = performance.now() + hold;
       const duration = Math.min(900, 300 + text.length * 4);
       const step = (now) => {
-        const shown = Math.floor(((now - start) / duration) * text.length);
+        const shown = Math.max(0, Math.floor(((now - start) / duration) * text.length));
         let out = text.slice(0, shown);
         for (let i = shown; i < text.length; i++) out += /\s/.test(text[i]) ? text[i] : glyphs[(Math.random() * glyphs.length) | 0];
         el.textContent = out;
-        if (shown < text.length) requestAnimationFrame(step);
-        else el.textContent = text;
+        if (shown < text.length) return requestAnimationFrame(step);
+        el.textContent = text;
+        el.classList.add('typed');
+        if (done) done();
       };
       requestAnimationFrame(step);
     }
+
+    const banners = [];
+    let bannerOn = false;
+
+    function banner(text, kind) {
+      banners.push({ text, kind });
+      if (!bannerOn) nextBanner();
+    }
+
+    function nextBanner() {
+      const el = $('banner');
+      const item = banners.shift();
+      bannerOn = !!item;
+      if (!item) return;
+      el.textContent = item.text;
+      el.dataset.text = item.text;
+      el.className = `banner ${item.kind}`;
+      el.hidden = false;
+      replay(el, 'show');
+      if (navigator.vibrate) navigator.vibrate(item.kind === 'bonus' ? [30, 60, 30] : [20, 40, 20, 40, 60]);
+      setTimeout(() => {
+        el.hidden = true;
+        setTimeout(nextBanner, 200);
+      }, 2600);
+    }
+
+    function floaters() {
+      if (calm) return;
+      for (let i = 0; i < 9; i++) {
+        const bit = document.createElement('i');
+        const size = 8 + Math.random() * 18;
+        bit.style.left = `${Math.random() * 100}%`;
+        bit.style.width = bit.style.height = `${size}px`;
+        bit.style.animationDuration = `${16 + Math.random() * 18}s`;
+        bit.style.animationDelay = `${-Math.random() * 30}s`;
+        bit.style.setProperty('--c', i % 2 ? 'rgba(34, 211, 238, 0.35)' : 'rgba(244, 63, 94, 0.3)');
+        $('floaters').appendChild(bit);
+      }
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      const button = e.target.closest('button');
+      if (!button || button.disabled || calm) return;
+      const box = button.getBoundingClientRect();
+      const ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      ripple.style.left = `${e.clientX - box.left}px`;
+      ripple.style.top = `${e.clientY - box.top}px`;
+      button.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 600);
+    });
 
     function burst() {
       if (calm || celebrated) return;
@@ -155,10 +243,11 @@
       }
     }
 
-    async function load() {
-      let s;
+    async function load(ready) {
+      if (!$('sent').hidden) return;
+      let s = ready;
       try {
-        s = await api('/api/team/state');
+        if (!s) s = await api('/api/team/state');
       } catch (err) {
         if (err.status === 401) location.href = '/';
         return;
@@ -166,17 +255,26 @@
       if (refreshAt !== null && s.refreshAt !== refreshAt) return location.reload();
       refreshAt = s.refreshAt;
 
+      state = s.state;
+      clock = { ...s.clock, at: Date.now() };
+      tickClock();
+      $('auto-text').hidden = !s.autoSent;
       $('team-name').textContent = s.name;
       $('team-leader').textContent = [s.leader && `👤 ${s.leader}`, s.mobile && `📞 ${s.mobile}`].filter(Boolean).join('  ·  ');
       $('team-leader').hidden = !s.leader && !s.mobile;
       $('progress-text').textContent = `Answered ${s.done} of ${s.total} clues`;
       $('ring-fg').style.strokeDashoffset = s.total ? 100 - (s.done / s.total) * 100 : 100;
+      if (lastDone !== null && s.done > lastDone && Math.floor(s.done / 10) > Math.floor(lastDone / 10)) {
+        banner(`${Math.floor(s.done / 10) * 10} CLUES CRACKED`, 'milestone');
+      }
+      lastDone = s.done;
 
       bonus = null;
       if (s.state === 'live' && s.question && s.question.bonus) {
         bonus = {
+          id: s.question.id,
           endsAt: Date.now() + s.question.secondsLeft * 1000,
-          total: Math.max(s.question.bonusSeconds || 0, s.question.secondsLeft, 1),
+          total: Math.max(s.question.bonusSeconds || 0, 1),
           extra: s.question.bonusPoints,
           points: s.question.points,
         };
@@ -208,15 +306,25 @@
       const q = s.question;
       $('q-badge').textContent = `#${q.number}`;
       $('clue-head').classList.toggle('bonus', q.bonus);
-      $('q-title').textContent = q.bonus ? `BONUS CLUE #${q.number}` : `CLUE #${q.number}`;
+      const title = q.bonus ? `BONUS CLUE #${q.number}` : `CLUE #${q.number}`;
       $('progress-text').textContent = `Clue ${q.number} of ${s.total}`;
       if (q.id === questionId) return;
       const first = questionId === null;
       questionId = q.id;
+      $('q-title').dataset.text = title;
+      decode($('q-title'), title);
+      if (q.bonus) banner('BONUS CLUE UNLOCKED', 'bonus');
       $('q-kind').textContent = q.bonus ? 'Bonus' : { any: 'Clue', text: 'Text clue', photo: 'Photo clue', both: 'Text + photo clue' }[q.answerType];
       $('q-kind').classList.toggle('bonus', q.bonus);
       $('q-points').textContent = q.bonus ? `${q.points} + ${q.bonusPoints} bonus` : `${q.points} points`;
-      decode($('q-text'), q.text);
+      $('decrypt').textContent = `› DECRYPTING CLUE #${q.number}`;
+      $('decrypt').className = 'decrypt working';
+      decode($('q-text'), q.text, calm ? 0 : 450, () => {
+        $('decrypt').textContent = '› DECRYPTED';
+        $('decrypt').className = 'decrypt done';
+        decryptedId = q.id;
+        tick();
+      });
       $('q-image').hidden = !q.image;
       if (q.image) $('q-image').src = q.image;
       $('how').textContent = {
@@ -227,8 +335,19 @@
       }[q.answerType];
       $('text-box').hidden = q.answerType === 'photo';
       $('photo-box').hidden = q.answerType === 'text';
-      $('answer').value = '';
+      clearTimeout(draftTimer);
+      draftDirty = false;
+      $('answer').value = (s.draft && s.draft.text) || localStorage.getItem(`draft:${q.id}`) || '';
       clearPhoto();
+      if (s.draft && s.draft.photo) {
+        savedPhoto = s.draft.photo;
+        $('preview').src = s.draft.photo;
+        $('preview').hidden = false;
+        $('upload').classList.add('has-photo');
+        $('photo-text').textContent = 'Photo saved ✓ Tap to change';
+      }
+      setSaved($('answer').value || savedPhoto ? 'Your saved answer is back. Press Submit when ready.' : '');
+      if (localStorage.getItem(`draft:${q.id}`) && !(s.draft && s.draft.text)) saveText();
       showError('');
       replay($('question-form'), 'enter');
       replay($('clue-head'), 'pop');
@@ -238,7 +357,13 @@
     function tick() {
       $('timer').hidden = !bonus;
       if (!bonus) return;
-      const left = Math.max(0, Math.round((bonus.endsAt - Date.now()) / 1000));
+      if (decryptedId !== bonus.id) {
+        $('timer').classList.remove('over', 'urgent');
+        $('timer-fill').style.width = '100%';
+        $('timer-text').textContent = '⏱ Bonus timer starts once the clue is decrypted';
+        return;
+      }
+      const left = Math.min(bonus.total, Math.max(0, Math.round((bonus.endsAt - Date.now()) / 1000)));
       $('timer').classList.toggle('over', left === 0);
       $('timer').classList.toggle('urgent', left > 0 && left <= 60);
       $('timer-fill').style.width = `${Math.min(100, (left / bonus.total) * 100)}%`;
@@ -247,13 +372,111 @@
         : `Bonus time is over. You can still answer for the normal ${bonus.points} points.`;
     }
 
+    function time(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      return `${h}:${String(m).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+
+    function tickClock() {
+      if (!clock || !clock.started) return ($('hunt-clock').hidden = true);
+      const passed = clock.running ? Math.floor((Date.now() - clock.at) / 1000) : 0;
+      const done = Math.min(clock.total, clock.elapsed + passed);
+      const left = Math.max(0, clock.left - passed);
+      $('hunt-clock').hidden = false;
+      $('clock-done').textContent = time(done);
+      $('clock-left').textContent = time(left);
+      $('clock-fill').style.width = `${clock.total ? (done / clock.total) * 100 : 0}%`;
+      $('clock-state').textContent = state === 'ended' ? 'ENDED' : state === 'paused' ? 'PAUSED' : 'LIVE';
+      $('hunt-clock').className = `card hunt-clock ${state}${state === 'live' && left <= 600 ? ' low' : ''}${state === 'live' && left <= 60 ? ' final' : ''}`;
+      $('clock-warn').hidden = !(state === 'live' && left <= 300);
+      $('clock-warn').textContent = `Hunt ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}. Anything you have typed or attached is saved and will be submitted automatically if time runs out.`;
+      if (state === 'live' && left <= 3) flushDraft();
+      if (state === 'live' && left === 0 && !endCheck) {
+        endCheck = setTimeout(async () => {
+          endCheck = null;
+          await load();
+        }, 2000);
+      }
+    }
+
+    function setSaved(text, bad) {
+      $('saved').textContent = text;
+      $('saved').classList.toggle('bad', !!bad);
+    }
+
+    function saveText() {
+      if (!questionId) return;
+      localStorage.setItem(`draft:${questionId}`, $('answer').value);
+      draftDirty = true;
+      setSaved('Saving…');
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(flushDraft, 1200);
+    }
+
+    async function flushDraft() {
+      if (!draftDirty || !questionId) return;
+      clearTimeout(draftTimer);
+      draftDirty = false;
+      const form = new FormData();
+      form.append('questionId', questionId);
+      form.append('text', $('answer').value);
+      try {
+        await api('/api/team/draft', 'POST', form);
+        setSaved('Saved ✓');
+      } catch (err) {
+        if (err.status === 409) return;
+        draftDirty = true;
+        setSaved('Not saved yet – check your internet. Retrying…', true);
+        draftTimer = setTimeout(flushDraft, 4000);
+      }
+    }
+
+    async function savePhoto(file, id) {
+      const form = new FormData();
+      form.append('questionId', id);
+      form.append('photo', await shrink(file));
+      try {
+        const result = await api('/api/team/draft', 'POST', form);
+        if (id === questionId) savedPhoto = result.photo || '';
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    $('answer').oninput = () => saveText();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushDraft();
+    });
+    addEventListener('pagehide', () => {
+      if (!draftDirty || !questionId) return;
+      const form = new FormData();
+      form.append('questionId', questionId);
+      form.append('text', $('answer').value);
+      navigator.sendBeacon('/api/team/draft', form);
+    });
+
+    let scanTimer;
     $('photo').onchange = () => {
       const file = $('photo').files[0];
-      if (!file) return clearPhoto();
-      $('photo-text').textContent = 'Photo attached! Tap to change';
+      if (!file) return;
+      savedPhoto = '';
+      photoSave = savePhoto(file, questionId).then((ok) => {
+        if (file === $('photo').files[0]) setSaved(ok ? 'Photo saved ✓' : 'Photo not saved yet – it will be sent with your answer.', !ok);
+        return ok;
+      });
       $('preview').src = URL.createObjectURL(file);
       $('preview').hidden = false;
       $('upload').classList.add('has-photo');
+      if (calm) return ($('photo-text').textContent = 'Photo attached! Tap to change');
+      $('photo-text').textContent = 'Scanning photo…';
+      replay($('upload'), 'scanning');
+      clearTimeout(scanTimer);
+      scanTimer = setTimeout(() => {
+        $('upload').classList.remove('scanning');
+        $('photo-text').textContent = 'Photo locked in! Tap to change';
+      }, 1200);
     };
 
     async function shrink(file) {
@@ -277,11 +500,17 @@
       $('sent').hidden = false;
       replay($('sent'), 'open');
       if (navigator.vibrate) navigator.vibrate(40);
-      clearTimeout(celebrate.timer);
-      celebrate.timer = setTimeout(() => ($('sent').hidden = true), 1800);
+      return new Promise((done) => {
+        const close = () => {
+          clearTimeout(timer);
+          $('sent').onclick = null;
+          $('sent').hidden = true;
+          done();
+        };
+        const timer = setTimeout(close, 1800);
+        $('sent').onclick = close;
+      });
     }
-
-    $('sent').onclick = () => ($('sent').hidden = true);
 
     $('question-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -290,17 +519,28 @@
       form.append('answer', $('answer').value);
       $('submit').disabled = true;
       $('submit').textContent = 'Sending…';
-      if ($('photo').files[0]) form.append('photo', await shrink($('photo').files[0]));
+      clearTimeout(draftTimer);
+      const file = $('photo').files[0];
+      if (file && !((photoSave && (await photoSave)) && savedPhoto)) form.append('photo', await shrink(file));
       showError('');
       try {
         const result = await api('/api/team/answer', 'POST', form);
-        celebrate(result.bonusEarned
+        localStorage.removeItem(`draft:${questionId}`);
+        draftDirty = false;
+        setSaved('');
+        const next = api('/api/team/state').catch(() => null);
+        await celebrate(result.bonusEarned
           ? `Sent in time! +${result.bonusEarned} bonus points if the admin accepts it.`
           : 'The admin will check it. Here comes your next clue.');
-        await load();
+        await load(await next);
       } catch (err) {
         showError(err.message);
         replay($('error'), 'shake');
+        if (err.status === 409) {
+          draftDirty = true;
+          flushDraft();
+          load();
+        }
       }
       $('submit').disabled = false;
       $('submit').textContent = 'Submit answer';
@@ -311,9 +551,13 @@
       location.href = '/';
     };
 
+    floaters();
     load();
     setInterval(load, 15000);
-    setInterval(tick, 1000);
+    setInterval(() => {
+      tick();
+      tickClock();
+    }, 1000);
   </script>
 </body>
 </html>

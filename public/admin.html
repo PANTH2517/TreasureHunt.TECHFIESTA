@@ -39,7 +39,26 @@
         <button id="publish"></button>
         <button class="red" id="restart">Restart hunt (testing)</button>
       </div>
-      <p class="muted">Pause stops teams from sending answers and freezes bonus timers. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
+      <p class="muted">Pause stops teams from sending answers and freezes bonus timers and the hunt clock. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
+
+      <h3 style="margin-top: 22px">Hunt clock</h3>
+      <div class="stats">
+        <div class="stat">Clock<b id="clock-state">–</b></div>
+        <div class="stat">Time done<b id="clock-done">–</b></div>
+        <div class="stat">Time left<b id="clock-left">–</b></div>
+        <div class="stat">Ends at<b id="clock-ends">–</b></div>
+      </div>
+      <form class="row" id="clock-form" style="align-items: flex-end">
+        <div style="flex: 1; min-width: 180px">
+          <label for="hunt-minutes">Hunt length (minutes)</label>
+          <input id="hunt-minutes" type="number" min="1" max="1440" step="1" required>
+        </div>
+        <button class="light">Save length</button>
+        <button type="button" class="green" id="clock-start">Start clock now</button>
+      </form>
+      <div class="alert error" id="clock-error" hidden></div>
+      <div class="alert success" id="clock-done-msg" hidden></div>
+      <p class="muted">Teams see the time done and time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
     </section>
 
     <section class="card" id="tab-bonus-settings">
@@ -217,6 +236,37 @@
       return refresh();
     }
 
+    let adminClock = null;
+    let clockLoaded = false;
+
+    function hms(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      return `${h}:${String(m).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+
+    function tickAdminClock() {
+      const c = adminClock;
+      if (!c) return;
+      if (!c.started) {
+        $('clock-state').textContent = 'Not started';
+        $('clock-done').textContent = hms(0);
+        $('clock-left').textContent = hms(c.total);
+        $('clock-ends').textContent = '–';
+        return;
+      }
+      const passed = c.running ? Math.floor((Date.now() - c.at) / 1000) : 0;
+      const left = Math.max(0, c.left - passed);
+      $('clock-state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[c.state];
+      $('clock-done').textContent = hms(Math.min(c.total, c.elapsed + passed));
+      $('clock-left').textContent = hms(left);
+      $('clock-ends').textContent = c.state === 'ended' ? 'Done' : c.running ? new Date(Date.now() + left * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Paused';
+      if (c.running && left === 0 && !c.reloading) {
+        c.reloading = true;
+        setTimeout(() => refresh(), 6000);
+      }
+    }
+
     async function loadStatus() {
       const s = await api('/api/admin/status');
       $('state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[s.state];
@@ -231,6 +281,15 @@
       $('end').disabled = s.state === 'ended';
       $('publish').textContent = s.published ? 'Hide results' : 'Publish results';
       $('publish').dataset.published = s.published;
+      adminClock = { ...s.clock, state: s.state, at: Date.now() };
+      tickAdminClock();
+      $('clock-start').disabled = s.clock.started || s.state !== 'live';
+      $('clock-start').textContent = s.clock.started ? 'Clock is running' : 'Start clock now';
+      if (s.state === 'ended') $('clock-start').textContent = 'Hunt ended';
+      if (!clockLoaded) {
+        $('hunt-minutes').value = s.huntMinutes;
+        clockLoaded = true;
+      }
       if (!bonusLoaded) {
         $('b-every').value = s.bonusEvery;
         $('b-points').value = s.bonusPoints;
@@ -307,7 +366,8 @@
               <div class="row between">
                 <span><span class="tag ${a.status}">${a.status}</span> <span class="coin">${q.points} pts</span>
                   ${a.bonusEarned ? `<span class="tag bonus">⏱ In time: +${a.bonusEarned} bonus</span>` : ''}
-                  ${a.bonusMissed ? '<span class="tag">Bonus time missed</span>' : ''}</span>
+                  ${a.bonusMissed ? '<span class="tag">Bonus time missed</span>' : ''}
+                  ${a.auto ? '<span class="tag pending">Auto-submitted (time ran out)</span>' : ''}</span>
                 <span class="muted">${new Date(a.createdAt).toLocaleTimeString()}</span>
               </div>
               <p style="white-space: pre-line; margin: 10px 0 6px"><strong>Clue:</strong> ${esc(q.text)}</p>
@@ -424,7 +484,7 @@
 
     $('end').onclick = () =>
       run(async () => {
-        if (!confirm('End the hunt? Teams will no longer be able to send answers.')) return;
+        if (!confirm('End the hunt now? Teams will no longer be able to send answers. Anything they typed or attached but did not submit will be submitted for them.')) return;
         await api('/api/admin/end', 'POST');
         await loadStatus();
       });
@@ -435,6 +495,28 @@
         await api('/api/admin/restart', 'POST');
         await refresh();
         alert('Hunt restarted. Team screens will reload within 15 seconds.');
+      });
+
+    $('clock-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('clock-error', '');
+        setAlert('clock-done-msg', '');
+        try {
+          await api('/api/admin/clock', 'POST', { minutes: Number($('hunt-minutes').value) });
+          setAlert('clock-done-msg', 'Hunt length saved.');
+          await loadStatus();
+        } catch (err) {
+          setAlert('clock-error', err.message);
+        }
+      });
+    };
+
+    $('clock-start').onclick = () =>
+      run(async () => {
+        if (!confirm(`Start the hunt clock now? The hunt will end by itself after ${$('hunt-minutes').value} minutes.`)) return;
+        await api('/api/admin/clock/start', 'POST');
+        await loadStatus();
       });
 
     $('publish').onclick = () =>
@@ -585,6 +667,7 @@
     setInterval(() => {
       if (tab !== 'add') refresh();
     }, 10000);
+    setInterval(tickAdminClock, 1000);
   </script>
 </body>
 </html>
