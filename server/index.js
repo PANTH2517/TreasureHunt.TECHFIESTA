@@ -6,11 +6,12 @@ const mongoose = require('mongoose');
 const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const { Team, Question } = require('./models');
-const { UPLOADS, getSettings, leaderboard } = require('./common');
+const { UPLOADS, getSettings, leaderboard, cloudinary } = require('./common');
 
 fs.mkdirSync(UPLOADS, { recursive: true });
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use(cookieParser());
 app.use((req, res, next) => {
@@ -20,6 +21,11 @@ app.use((req, res, next) => {
 
 app.use('/api/team', require('./routes/team'));
 app.use('/api/admin', require('./routes/admin'));
+
+app.get('/api/health', (req, res) => {
+  const ok = mongoose.connection.readyState === 1;
+  res.status(ok ? 200 : 503).json({ ok });
+});
 
 app.get('/api/leaderboard', async (req, res) => {
   const settings = await getSettings();
@@ -42,15 +48,27 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong. Please try again.' });
 });
 
+function checkSettings(uri) {
+  const missing = [];
+  if (!uri) missing.push('MONGODB_URI');
+  if (!process.env.ADMIN_PASSWORD) missing.push('ADMIN_PASSWORD');
+  if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET || '').length < 16) missing.push('JWT_SECRET (at least 16 characters)');
+  if (missing.length) throw new Error('Missing settings: ' + missing.join(', '));
+  if (process.env.CLOUDINARY_URL) cloudinary();
+  else if (process.env.NODE_ENV === 'production') console.warn('CLOUDINARY_URL is not set. Photos are saved on the server disk and are lost when it restarts.');
+}
+
 async function start(uri) {
-  await mongoose.connect(uri || process.env.MONGODB_URI);
+  uri = uri || process.env.MONGODB_URI;
+  checkSettings(uri);
+  await mongoose.connect(uri);
   await getSettings();
   await Question.collection.updateMany({ answerType: { $exists: false }, needsPhoto: true }, { $set: { answerType: 'photo' } });
   await Question.collection.updateMany({ answerType: { $exists: false } }, { $set: { answerType: 'any' } });
   await Question.collection.updateMany({}, { $unset: { needsPhoto: '', bonus: '', bonusPoints: '', bonusMinutes: '' } });
-  if (!(await Team.exists({}))) {
+  if (process.env.NODE_ENV !== 'production' && !(await Team.exists({}))) {
     for (const t of require('./teams')) {
-      await Team.create({ name: t.name, nameKey: t.name.toLowerCase(), passwordHash: await bcrypt.hash(t.password, 10) });
+      await Team.create({ name: t.name, nameKey: t.name.toLowerCase(), leader: t.leader, mobile: t.mobile, passwordHash: await bcrypt.hash(t.password, 8) });
     }
   }
   if (!(await Question.exists({}))) {

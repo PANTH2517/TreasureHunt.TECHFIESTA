@@ -3,24 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#05070d">
   <title>Treasure Hunt – Admin</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="wide">
     <div class="inner">
-      <a class="title" href="/admin">TREASURE HUNT<small>ADMIN PANEL</small></a>
+      <a class="title" href="/admin"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg><span><span class="brand">TREASURE HUNT</span><small>ADMIN PANEL</small></span></a>
       <button class="small" id="logout">Log out</button>
     </div>
   </header>
   <main class="wide">
     <nav class="tabs">
-      <button data-tab="hunt" class="on">🧭 Hunt</button>
-      <button data-tab="add">➕ Add Question</button>
-      <button data-tab="questions">📜 View Questions</button>
-      <button data-tab="teams">🏴‍☠️ Teams<span class="count" id="pending-count" hidden></span></button>
-      <button data-tab="results">🏆 Results</button>
-      <button data-tab="users">🧑‍🤝‍🧑 Add Team</button>
+      <button data-tab="hunt" class="on">Hunt</button>
+      <button data-tab="add">Add Question</button>
+      <button data-tab="questions">View Questions</button>
+      <button data-tab="teams">Teams<span class="count" id="pending-count" hidden></span></button>
+      <button data-tab="results">Results</button>
+      <button data-tab="users">Team Management</button>
     </nav>
 
     <section class="card" id="tab-hunt">
@@ -42,7 +43,7 @@
     </section>
 
     <section class="card" id="tab-bonus-settings">
-      <h2>⭐ Bonus clues</h2>
+      <h2>Bonus clues</h2>
       <p class="muted" style="margin-top: 0">Every team gets the clues in its own random order. The clues are split into groups (10 by default) and one random clue in each group is a timed bonus, so every team gets the same number of bonuses at different spots. Answer in time for extra points; after the time runs out they can still answer for the normal points.</p>
       <form class="row" id="bonus-form" style="align-items: flex-end">
         <div style="flex: 1; min-width: 160px">
@@ -66,11 +67,11 @@
     <section class="card" id="tab-add" hidden>
       <h2 id="q-heading">Add question</h2>
       <form id="q-form">
-        <label for="q-text">📜 Clue / question text</label>
+        <label for="q-text">Clue / question text</label>
         <textarea id="q-text" placeholder="Enter the treasure clue here..." required></textarea>
         <div class="row" style="align-items: flex-start">
           <div style="flex: 1; min-width: 140px">
-            <label for="q-points">🪙 Points</label>
+            <label for="q-points">Points</label>
             <input id="q-points" type="number" min="1" value="10" required>
           </div>
           <div style="flex: 3; min-width: 220px">
@@ -78,14 +79,14 @@
             <input id="q-answer" placeholder="Optional, shown when you review answers">
           </div>
         </div>
-        <label for="q-type">📷 How teams answer</label>
+        <label for="q-type">How teams answer</label>
         <select id="q-type">
           <option value="any">Text or photo (either one)</option>
           <option value="text">Text only</option>
           <option value="photo">Photo only</option>
           <option value="both">Text and photo (both needed)</option>
         </select>
-        <label for="q-image">🗺 Clue picture (optional)</label>
+        <label for="q-image">Clue picture (optional)</label>
         <input id="q-image" type="file" accept="image/*">
         <div class="row" id="q-current-image" hidden>
           <span class="muted">This clue has a picture.</span>
@@ -103,7 +104,7 @@
     <section class="card" id="tab-questions" hidden>
       <div class="row between">
         <h2>All questions</h2>
-        <input id="q-search" placeholder="🔍 Search clues…" style="max-width: 280px">
+        <input id="q-search" placeholder="Search clues…" style="max-width: 280px">
       </div>
       <div class="alert success" id="list-done" hidden></div>
       <div class="table-wrap">
@@ -115,10 +116,10 @@
     </section>
 
     <section id="tab-teams" hidden>
-      <div class="split">
+      <div class="split fixed">
         <div class="card">
           <h2>Teams</h2>
-          <input id="team-search" placeholder="🔍 Search teams…" style="margin-bottom: 12px">
+          <input id="team-search" placeholder="Search team, leader or mobile…" style="margin-bottom: 12px">
           <div class="team-list" id="team-list"></div>
         </div>
         <div class="card">
@@ -142,11 +143,20 @@
     </section>
 
     <section class="card" id="tab-users" hidden>
-      <h2>Add team</h2>
+      <h2>Team management</h2>
+      <h3 style="font-size: 1.05rem; margin: 0">Add team</h3>
       <form class="row" id="team-form" style="align-items: flex-end">
         <div style="flex: 2; min-width: 180px">
           <label for="t-name">Team name</label>
           <input id="t-name" placeholder="e.g. thecluemafia" required>
+        </div>
+        <div style="flex: 2; min-width: 180px">
+          <label for="t-leader">Team leader</label>
+          <input id="t-leader" placeholder="Leader's name">
+        </div>
+        <div style="flex: 1; min-width: 150px">
+          <label for="t-mobile">Leader mobile</label>
+          <input id="t-mobile" type="tel" placeholder="9876543210">
         </div>
         <div style="flex: 1; min-width: 140px">
           <label for="t-password">Password</label>
@@ -155,9 +165,13 @@
         <button class="green">Create team</button>
       </form>
       <div class="alert error" id="t-error" hidden></div>
-      <div class="table-wrap" style="margin-top: 16px">
+      <div class="row between" style="margin-top: 24px">
+        <h3 style="font-size: 1.05rem; margin: 0">All teams</h3>
+        <input id="t-search" placeholder="Search team, leader or mobile…" style="max-width: 280px">
+      </div>
+      <div class="table-wrap" style="margin-top: 8px">
         <table>
-          <thead><tr><th>Team</th><th>Answered</th><th>Points</th><th></th></tr></thead>
+          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Answered</th><th>Points</th><th></th></tr></thead>
           <tbody id="teams"></tbody>
         </table>
       </div>
@@ -187,11 +201,19 @@
       }
     }
 
+    function fitSplit() {
+      const split = document.querySelector('.split.fixed');
+      if (split.offsetParent === null) return;
+      const top = split.getBoundingClientRect().top + scrollY;
+      split.style.setProperty('--fit', `${Math.round(innerHeight - top - 40)}px`);
+    }
+
     function openTab(name) {
       tab = name;
       for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
       for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== `tab-${name}` && !(name === 'hunt' && s.id === 'tab-bonus-settings');
       setAlert('list-done', '');
+      fitSplit();
       return refresh();
     }
 
@@ -248,14 +270,19 @@
       drawQuestions();
     }
 
+    function matches(t, term) {
+      const digits = term.replace(/\D/g, '');
+      return !term || t.name.toLowerCase().includes(term) || t.leader.toLowerCase().includes(term) || (digits && t.mobile.replace(/\D/g, '').includes(digits));
+    }
+
     function drawTeamList() {
       const term = $('team-search').value.trim().toLowerCase();
       $('team-list').innerHTML =
         teams
-          .filter((t) => !term || t.name.toLowerCase().includes(term))
+          .filter((t) => matches(t, term))
           .map(
             (t) => `<button data-team="${t.id}" class="${t.id === selectedTeam ? 'on' : ''}">
-              <span>${esc(t.name)}</span>
+              <span style="text-align: left">${esc(t.name)}${t.leader ? `<small style="display: block; font-weight: 600; opacity: 0.8">👤 ${esc(t.leader)}</small>` : ''}${t.mobile ? `<small style="display: block; font-weight: 600; opacity: 0.8">📞 ${esc(t.mobile)}</small>` : ''}</span>
               <span>${t.score} pts${t.pending ? ` · ${t.pending} new` : ''}</span>
             </button>`
           )
@@ -271,7 +298,7 @@
         return;
       }
       const answers = await api(`/api/admin/teams/${team.id}/answers`);
-      $('review-title').textContent = `${team.name} – ${team.score} points`;
+      $('review-title').textContent = `${team.name}${team.leader ? ` (leader: ${team.leader}${team.mobile ? `, ${team.mobile}` : ''})` : team.mobile ? ` (${team.mobile})` : ''} – ${team.score} points`;
       $('review').innerHTML =
         answers
           .map((a) => {
@@ -285,7 +312,7 @@
               </div>
               <p style="white-space: pre-line; margin: 10px 0 6px"><strong>Clue:</strong> ${esc(q.text)}</p>
               ${q.answer ? `<div class="hint">Expected: ${esc(q.answer)}</div>` : ''}
-              <p style="margin: 6px 0"><strong>📝 Team's answer:</strong> ${a.text ? esc(a.text) : '<span class="muted">(no text)</span>'}</p>
+              <p style="margin: 6px 0"><strong>Team's answer:</strong> ${a.text ? esc(a.text) : '<span class="muted">(no text)</span>'}</p>
               ${a.photo ? `<a href="${a.photo}" target="_blank"><img class="photo" src="${a.photo}" alt="Team photo"></a>` : ''}
               <div class="row" style="margin-top: 12px">
                 <button class="small green" data-answer="${a._id}" data-status="accepted" ${a.status === 'accepted' ? 'disabled' : ''}>Accept ✓</button>
@@ -302,22 +329,29 @@
         drawTeamList();
         await loadReview();
       }
-      if (tab === 'users') {
-        $('teams').innerHTML =
+      if (tab === 'users') drawTeamTable();
+    }
+
+    function drawTeamTable() {
+      const term = $('t-search').value.trim().toLowerCase();
+      $('teams').innerHTML =
           teams
+            .filter((t) => matches(t, term))
             .map(
               (t) => `<tr>
-                <td>${esc(t.name)}</td>
+                <td><strong>${esc(t.name)}</strong></td>
+                <td>${t.leader ? esc(t.leader) : '<span class="muted">Not set</span>'}</td>
+                <td>${t.mobile ? `<a href="tel:${esc(t.mobile)}">${esc(t.mobile)}</a>` : '<span class="muted">Not set</span>'}</td>
                 <td>${t.answered} of ${t.total}</td>
                 <td>${t.score}</td>
                 <td><div class="row nowrap">
+                  <button class="small light" data-leader="${t.id}" data-name="${esc(t.name)}" data-current="${esc(t.leader)}" data-mobile="${esc(t.mobile)}">Edit leader</button>
                   <button class="small light" data-reset="${t.id}" data-name="${esc(t.name)}">Reset password</button>
                   <button class="small red" data-remove="${t.id}" data-name="${esc(t.name)}">Delete</button>
                 </div></td>
               </tr>`
             )
-            .join('') || '<tr><td colspan="4" class="muted">No teams yet.</td></tr>';
-      }
+            .join('') || `<tr><td colspan="6" class="muted">${term ? 'No teams match your search.' : 'No teams yet.'}</td></tr>`;
     }
 
     async function loadResults() {
@@ -385,7 +419,7 @@
       run(async () => {
         if (!confirm('Reload every team screen now? Anything a team has typed but not sent will be cleared.')) return;
         await api('/api/admin/refresh', 'POST');
-        alert('Done. Team screens will reload within 5 seconds.');
+        alert('Done. Team screens will reload within 15 seconds.');
       });
 
     $('end').onclick = () =>
@@ -400,7 +434,7 @@
         if (!confirm('Restart the hunt? ALL answers and scores will be deleted and every team starts again from clue 1 with a new random order. Teams and questions are kept. This cannot be undone.')) return;
         await api('/api/admin/restart', 'POST');
         await refresh();
-        alert('Hunt restarted. Team screens will reload within 5 seconds.');
+        alert('Hunt restarted. Team screens will reload within 15 seconds.');
       });
 
     $('publish').onclick = () =>
@@ -462,6 +496,8 @@
 
     $('q-search').oninput = drawQuestions;
     $('team-search').oninput = drawTeamList;
+    $('t-search').oninput = drawTeamTable;
+    addEventListener('resize', fitSplit);
     $('results-refresh').onclick = refresh;
 
     $('questions').onclick = (e) => {
@@ -481,7 +517,10 @@
       if (!b) return;
       selectedTeam = b.dataset.team;
       drawTeamList();
-      run(loadReview);
+      run(async () => {
+        await loadReview();
+        $('review').scrollTop = 0;
+      });
     };
 
     $('review').onclick = (e) => {
@@ -499,7 +538,7 @@
       run(async () => {
         setAlert('t-error', '');
         try {
-          await api('/api/admin/teams', 'POST', { name: $('t-name').value, password: $('t-password').value });
+          await api('/api/admin/teams', 'POST', { name: $('t-name').value, leader: $('t-leader').value, mobile: $('t-mobile').value, password: $('t-password').value });
         } catch (err) {
           if (err.status === 401) throw err;
           return setAlert('t-error', err.message);
@@ -512,6 +551,16 @@
     $('teams').onclick = (e) => {
       const reset = e.target.closest('[data-reset]');
       const remove = e.target.closest('[data-remove]');
+      const leader = e.target.closest('[data-leader]');
+      if (leader)
+        run(async () => {
+          const name = prompt(`Team leader for ${leader.dataset.name}:`, leader.dataset.current);
+          if (name === null) return;
+          const mobile = prompt(`Leader mobile number for ${leader.dataset.name}:`, leader.dataset.mobile);
+          if (mobile === null) return;
+          await api(`/api/admin/teams/${leader.dataset.leader}/leader`, 'POST', { leader: name, mobile });
+          await loadTeams();
+        });
       if (reset)
         run(async () => {
           const password = prompt(`New password for ${reset.dataset.name}:`);

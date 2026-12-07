@@ -2,39 +2,48 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05070d">
   <title>Treasure Hunt</title>
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="team-page">
   <header>
     <div class="inner">
-      <a class="title" href="/play">TREASURE HUNT<small id="team-name"></small></a>
-      <button class="small" id="logout">Log out</button>
+      <a class="title" href="/play"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg><span><span class="brand">TREASURE HUNT</span><small id="team-name"></small></span></a>
+      <button class="small light" id="logout">Log out</button>
     </div>
   </header>
   <main>
-    <div class="card" id="clue-head" hidden>
-      <div class="clue-head">
-        <span class="clue-num" id="q-badge"></span>
-        <div style="flex: 1">
-          <h2 style="margin: 0" id="q-title"></h2>
-          <div class="muted" id="progress-text"></div>
-        </div>
+    <section class="card hero" id="clue-head" hidden>
+      <div class="ring">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs><linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs>
+          <circle class="ring-bg" cx="32" cy="32" r="28"/>
+          <circle class="ring-fg" id="ring-fg" cx="32" cy="32" r="28" pathLength="100"/>
+        </svg>
+        <span class="ring-num" id="q-badge"></span>
       </div>
-      <div class="progress"><div id="progress-bar"></div></div>
-    </div>
+      <div class="hero-text">
+        <h2 id="q-title"></h2>
+        <div class="muted" id="progress-text"></div>
+        <div class="leader" id="team-leader" hidden></div>
+      </div>
+    </section>
 
-    <form class="card" id="question-form" hidden>
+    <form class="card clue-card" id="question-form" hidden>
       <div class="row between">
         <span class="tag" id="q-kind"></span>
         <span class="coin" id="q-points"></span>
       </div>
-      <div class="timer" id="timer" hidden></div>
+      <div class="timer" id="timer" hidden>
+        <span id="timer-text"></span>
+        <div class="timer-bar"><div id="timer-fill"></div></div>
+      </div>
       <p class="clue-text" id="q-text"></p>
       <img class="clue-img" id="q-image" alt="Clue picture" hidden>
 
-      <p class="muted" id="how"></p>
+      <p class="how" id="how"></p>
 
       <div id="text-box">
         <label for="answer">Your answer</label>
@@ -43,43 +52,53 @@
 
       <div id="photo-box">
         <label>Your photo</label>
-        <label class="upload" for="photo">
-          <span id="photo-text">Tap to upload a photo</span>
+        <label class="upload" for="photo" id="upload">
+          <svg class="camera" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span id="photo-text">Tap to take or upload a photo</span>
           <input id="photo" type="file" accept="image/*">
           <img id="preview" alt="Your photo" hidden>
         </label>
       </div>
 
       <div class="alert error" id="error" hidden></div>
-      <button class="full green" id="submit">Submit answer</button>
+      <button class="full" id="submit">Submit answer</button>
     </form>
 
-    <div class="alert success" id="sent" hidden></div>
-
-    <div class="card center" id="paused" hidden>
-      <span class="big-icon">⏸️</span>
+    <div class="card center state" id="paused" hidden>
+      <div class="state-icon pause" aria-hidden="true"><span></span><span></span></div>
       <h2>Hunt paused</h2>
       <p class="muted">The organisers have paused the hunt for a moment. Stay on this page, it will continue by itself.</p>
     </div>
 
-    <div class="card center" id="finished" hidden>
+    <div class="card center state" id="finished" hidden>
       <span class="big-icon">🏆</span>
       <h2>You've reached the end of the trail!</h2>
       <p class="muted">All clues answered. Results will be shown after the hunt ends.</p>
     </div>
 
-    <div class="card center" id="ended" hidden>
+    <div class="card center state" id="ended" hidden>
       <span class="big-icon">🏁</span>
       <h2>The hunt is over</h2>
       <p class="muted" id="ended-text"></p>
     </div>
   </main>
+
+  <div class="sent-overlay" id="sent" role="status" hidden>
+    <div class="sent-box">
+      <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-15"/></svg>
+      <strong>ANSWER SENT</strong>
+      <span id="sent-text"></span>
+    </div>
+  </div>
+
   <script type="module">
     import { api, $ } from '/api.js';
 
     let questionId = null;
     let refreshAt = null;
     let bonus = null;
+    let celebrated = false;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function show(id) {
       for (const view of ['question-form', 'paused', 'finished', 'ended']) $(view).hidden = view !== id;
@@ -93,7 +112,47 @@
     function clearPhoto() {
       $('photo').value = '';
       $('preview').hidden = true;
-      $('photo-text').textContent = 'Tap to upload a photo';
+      $('upload').classList.remove('has-photo');
+      $('photo-text').textContent = 'Tap to take or upload a photo';
+    }
+
+    function replay(el, name) {
+      el.classList.remove(name);
+      void el.offsetWidth;
+      el.classList.add(name);
+    }
+
+    function decode(el, text) {
+      if (calm) return (el.textContent = text);
+      const glyphs = '#%&@$*+=?<>/01';
+      const start = performance.now();
+      const duration = Math.min(900, 300 + text.length * 4);
+      const step = (now) => {
+        const shown = Math.floor(((now - start) / duration) * text.length);
+        let out = text.slice(0, shown);
+        for (let i = shown; i < text.length; i++) out += /\s/.test(text[i]) ? text[i] : glyphs[(Math.random() * glyphs.length) | 0];
+        el.textContent = out;
+        if (shown < text.length) requestAnimationFrame(step);
+        else el.textContent = text;
+      };
+      requestAnimationFrame(step);
+    }
+
+    function burst() {
+      if (calm || celebrated) return;
+      celebrated = true;
+      const box = $('finished');
+      for (let i = 0; i < 28; i++) {
+        const bit = document.createElement('i');
+        bit.className = 'bit';
+        bit.style.setProperty('--x', `${(Math.random() - 0.5) * 320}px`);
+        bit.style.setProperty('--y', `${-80 - Math.random() * 200}px`);
+        bit.style.setProperty('--r', `${Math.random() * 720 - 360}deg`);
+        bit.style.background = i % 2 ? '#22d3ee' : '#f43f5e';
+        bit.style.animationDelay = `${Math.random() * 0.2}s`;
+        box.appendChild(bit);
+        setTimeout(() => bit.remove(), 1800);
+      }
     }
 
     async function load() {
@@ -108,12 +167,19 @@
       refreshAt = s.refreshAt;
 
       $('team-name').textContent = s.name;
+      $('team-leader').textContent = [s.leader && `👤 ${s.leader}`, s.mobile && `📞 ${s.mobile}`].filter(Boolean).join('  ·  ');
+      $('team-leader').hidden = !s.leader && !s.mobile;
       $('progress-text').textContent = `Answered ${s.done} of ${s.total} clues`;
-      $('progress-bar').style.width = s.total ? `${(s.done / s.total) * 100}%` : '0';
+      $('ring-fg').style.strokeDashoffset = s.total ? 100 - (s.done / s.total) * 100 : 100;
 
       bonus = null;
       if (s.state === 'live' && s.question && s.question.bonus) {
-        bonus = { endsAt: Date.now() + s.question.secondsLeft * 1000, extra: s.question.bonusPoints, points: s.question.points };
+        bonus = {
+          endsAt: Date.now() + s.question.secondsLeft * 1000,
+          total: Math.max(s.question.bonusSeconds || 0, s.question.secondsLeft, 1),
+          extra: s.question.bonusPoints,
+          points: s.question.points,
+        };
       }
       tick();
 
@@ -125,27 +191,32 @@
         return show('ended');
       }
       $('clue-head').hidden = false;
-      if (s.state === 'paused') return show('paused');
+      if (s.state === 'paused') {
+        $('clue-head').classList.remove('bonus');
+        return show('paused');
+      }
       if (!s.question) {
         $('q-badge').textContent = '✓';
-        $('q-badge').classList.remove('bonus');
+        $('clue-head').classList.remove('bonus');
         $('q-title').textContent = 'TRAIL COMPLETE';
         questionId = null;
-        return show('finished');
+        show('finished');
+        return burst();
       }
 
       show('question-form');
       const q = s.question;
       $('q-badge').textContent = `#${q.number}`;
-      $('q-badge').classList.toggle('bonus', q.bonus);
+      $('clue-head').classList.toggle('bonus', q.bonus);
       $('q-title').textContent = q.bonus ? `BONUS CLUE #${q.number}` : `CLUE #${q.number}`;
       $('progress-text').textContent = `Clue ${q.number} of ${s.total}`;
       if (q.id === questionId) return;
+      const first = questionId === null;
       questionId = q.id;
       $('q-kind').textContent = q.bonus ? 'Bonus' : { any: 'Clue', text: 'Text clue', photo: 'Photo clue', both: 'Text + photo clue' }[q.answerType];
       $('q-kind').classList.toggle('bonus', q.bonus);
-      $('q-points').textContent = q.bonus ? `🪙 ${q.points} + ${q.bonusPoints} bonus` : `🪙 ${q.points} points`;
-      $('q-text').textContent = q.text;
+      $('q-points').textContent = q.bonus ? `${q.points} + ${q.bonusPoints} bonus` : `${q.points} points`;
+      decode($('q-text'), q.text);
       $('q-image').hidden = !q.image;
       if (q.image) $('q-image').src = q.image;
       $('how').textContent = {
@@ -159,6 +230,9 @@
       $('answer').value = '';
       clearPhoto();
       showError('');
+      replay($('question-form'), 'enter');
+      replay($('clue-head'), 'pop');
+      if (!first) window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
     }
 
     function tick() {
@@ -166,8 +240,10 @@
       if (!bonus) return;
       const left = Math.max(0, Math.round((bonus.endsAt - Date.now()) / 1000));
       $('timer').classList.toggle('over', left === 0);
-      $('timer').textContent = left
-        ? `⏱ Bonus time left ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} – answer in time for +${bonus.extra} extra points`
+      $('timer').classList.toggle('urgent', left > 0 && left <= 60);
+      $('timer-fill').style.width = `${Math.min(100, (left / bonus.total) * 100)}%`;
+      $('timer-text').textContent = left
+        ? `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left – answer in time for +${bonus.extra} extra points`
         : `Bonus time is over. You can still answer for the normal ${bonus.points} points.`;
     }
 
@@ -177,27 +253,54 @@
       $('photo-text').textContent = 'Photo attached! Tap to change';
       $('preview').src = URL.createObjectURL(file);
       $('preview').hidden = false;
+      $('upload').classList.add('has-photo');
     };
+
+    async function shrink(file) {
+      if (file.size < 400 * 1024) return file;
+      try {
+        const image = await createImageBitmap(file);
+        const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.7));
+        return blob && blob.size < file.size ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+      } catch {
+        return file;
+      }
+    }
+
+    function celebrate(text) {
+      $('sent-text').textContent = text;
+      $('sent').hidden = false;
+      replay($('sent'), 'open');
+      if (navigator.vibrate) navigator.vibrate(40);
+      clearTimeout(celebrate.timer);
+      celebrate.timer = setTimeout(() => ($('sent').hidden = true), 1800);
+    }
+
+    $('sent').onclick = () => ($('sent').hidden = true);
 
     $('question-form').onsubmit = async (e) => {
       e.preventDefault();
       const form = new FormData();
       form.append('questionId', questionId);
       form.append('answer', $('answer').value);
-      if ($('photo').files[0]) form.append('photo', $('photo').files[0]);
       $('submit').disabled = true;
       $('submit').textContent = 'Sending…';
+      if ($('photo').files[0]) form.append('photo', await shrink($('photo').files[0]));
       showError('');
       try {
         const result = await api('/api/team/answer', 'POST', form);
-        $('sent').textContent = result.bonusEarned
-          ? `Answer sent in time! +${result.bonusEarned} bonus points if the admin accepts it.`
-          : 'Answer sent! The admin will check it.';
-        $('sent').hidden = false;
-        setTimeout(() => ($('sent').hidden = true), 3000);
+        celebrate(result.bonusEarned
+          ? `Sent in time! +${result.bonusEarned} bonus points if the admin accepts it.`
+          : 'The admin will check it. Here comes your next clue.');
         await load();
       } catch (err) {
         showError(err.message);
+        replay($('error'), 'shake');
       }
       $('submit').disabled = false;
       $('submit').textContent = 'Submit answer';
@@ -209,7 +312,7 @@
     };
 
     load();
-    setInterval(load, 5000);
+    setInterval(load, 15000);
     setInterval(tick, 1000);
   </script>
 </body>

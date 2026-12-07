@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
-const { Team, Question, Answer } = require('../models');
-const { fail, upload, getSettings, setCookie, readCookie } = require('../common');
+const { Team, Answer } = require('../models');
+const { fail, upload, saveImage, getSettings, getQuestions, getTeam, teamsChanged, setCookie, readCookie } = require('../common');
 
 function shuffle(list) {
   for (let i = list.length - 1; i > 0; i--) {
@@ -21,35 +21,36 @@ function isBonusSpot(seed, index, total, every) {
 }
 
 async function trail(team, settings) {
-  const live = settings.state === 'live';
-  const questions = await Question.find().lean();
-  const byId = new Map(questions.map((q) => [String(q._id), q]));
-  const kept = team.order.filter((id) => byId.has(String(id)));
-  const known = new Set(kept.map(String));
-  const fresh = shuffle(questions.filter((q) => !known.has(String(q._id))).map((q) => q._id));
-  let changed = fresh.length > 0 || kept.length !== team.order.length;
+  const { list, byId } = await getQuestions();
+  const change = {};
+  const kept = team.order.filter((id) => byId.has(id));
+  const known = new Set(kept);
+  const fresh = shuffle(list.map((q) => String(q._id)).filter((id) => !known.has(id)));
+  if (fresh.length || kept.length !== team.order.length) {
+    team.order = [...kept, ...fresh];
+    change.order = team.order;
+  }
   if (!team.seed) {
     team.seed = 1 + Math.floor(Math.random() * 2147483646);
-    changed = true;
+    change.seed = team.seed;
   }
-  team.order = [...kept, ...fresh];
-  const answers = await Answer.find({ team: team._id }, 'question').lean();
-  const answered = new Set(answers.map((a) => String(a.question)));
-  const next = team.order.map((id) => byId.get(String(id))).find((q) => !answered.has(String(q._id)));
-  if (live && next && String(team.current) !== String(next._id)) {
-    team.current = next._id;
+  const done = team.answered.size;
+  const nextId = team.order.find((id) => !team.answered.has(id));
+  const next = nextId ? byId.get(nextId) : null;
+  if (settings.state === 'live' && next && team.current !== nextId) {
+    team.current = nextId;
     team.shownAt = new Date();
-    team.currentBonus = isBonusSpot(team.seed, answered.size, team.order.length, settings.bonusEvery);
-    changed = true;
+    team.currentBonus = isBonusSpot(team.seed, done, team.order.length, settings.bonusEvery);
+    Object.assign(change, { current: nextId, shownAt: team.shownAt, currentBonus: team.currentBonus });
   }
-  if (changed) await team.save();
-  const bonus = Boolean(next && team.currentBonus && String(team.current) === String(next._id));
-  const secondsLeft = bonus ? Math.max(0, Math.round((team.shownAt.getTime() + settings.bonusMinutes * 60000 - Date.now()) / 1000)) : null;
-  return { total: team.order.length, done: answered.size, next, bonus, secondsLeft };
+  if (Object.keys(change).length) await Team.updateOne({ _id: team._id }, change);
+  const bonus = Boolean(next && team.currentBonus && team.current === nextId);
+  const secondsLeft = bonus ? Math.max(0, Math.round((new Date(team.shownAt).getTime() + settings.bonusMinutes * 60000 - Date.now()) / 1000)) : null;
+  return { total: team.order.length, done, next, bonus, secondsLeft };
 }
 
 router.post('/login', async (req, res) => {
-  const team = await Team.findOne({ nameKey: String(req.body.name || '').trim().toLowerCase() });
+  const team = await Team.findOne({ nameKey: String(req.body.name || '').trim().toLowerCase() }, 'name passwordHash').lean();
   if (!team || !(await bcrypt.compare(String(req.body.password || ''), team.passwordHash))) {
     throw fail(401, 'Wrong team name or password.');
   }
@@ -64,7 +65,7 @@ router.post('/logout', (req, res) => {
 
 router.use(async (req, res, next) => {
   const token = readCookie(req, 'team');
-  req.team = token && (await Team.findById(token.id));
+  req.team = token && (await getTeam(token.id));
   if (!req.team) throw fail(401, 'Please log in.');
   next();
 });
@@ -75,6 +76,8 @@ router.get('/state', async (req, res) => {
   const q = settings.state === 'live' ? t.next : null;
   res.json({
     name: req.team.name,
+    leader: req.team.leader,
+    mobile: req.team.mobile,
     state: settings.state,
     published: settings.published,
     refreshAt: settings.refreshAt,
@@ -89,6 +92,7 @@ router.get('/state', async (req, res) => {
       bonus: t.bonus,
       bonusPoints: settings.bonusPoints,
       secondsLeft: t.secondsLeft,
+      bonusSeconds: settings.bonusMinutes * 60,
       image: q.image,
     },
   });
@@ -98,29 +102,35 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   const settings = await getSettings();
   if (settings.state === 'paused') throw fail(409, 'The hunt is paused. Your answer is still here, send it again when the hunt resumes.');
   if (settings.state !== 'live') throw fail(409, 'The hunt has ended.');
-  const t = await trail(req.team, settings);
+  const team = req.team;
+  const t = await trail(team, settings);
   const q = t.next;
   if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Refresh the page.');
   const text = q.answerType === 'photo' ? '' : String(req.body.answer || '').trim();
-  const photo = q.answerType === 'text' || !req.file ? '' : `/uploads/${req.file.filename}`;
+  const hasPhoto = q.answerType !== 'text' && !!req.file;
   if (q.answerType === 'text' && !text) throw fail(400, 'Please type your answer.');
-  if (q.answerType === 'photo' && !photo) throw fail(400, 'Please add a photo.');
-  if (q.answerType === 'both' && (!text || !photo)) throw fail(400, 'This clue needs both a typed answer and a photo.');
-  if (q.answerType === 'any' && !text && !photo) throw fail(400, 'Please type an answer or add a photo.');
+  if (q.answerType === 'photo' && !hasPhoto) throw fail(400, 'Please add a photo.');
+  if (q.answerType === 'both' && (!text || !hasPhoto)) throw fail(400, 'This clue needs both a typed answer and a photo.');
+  if (q.answerType === 'any' && !text && !hasPhoto) throw fail(400, 'Please type an answer or add a photo.');
+  const photo = hasPhoto ? await saveImage(req.file) : '';
+  if (team.answered.has(String(q._id))) throw fail(409, 'This answer was already sent.');
   const onTime = t.bonus && t.secondsLeft > 0;
-  await Answer.create({
-    team: req.team._id,
-    teamName: req.team.name,
-    question: q._id,
-    text,
-    photo,
-    bonusEarned: onTime ? settings.bonusPoints : 0,
-    bonusMissed: t.bonus && !onTime,
-  });
-  if (t.done + 1 >= t.total) {
-    req.team.finishedAt = new Date();
-    await req.team.save();
+  team.answered.add(String(q._id));
+  try {
+    await Answer.create({
+      team: team._id,
+      teamName: team.name,
+      question: q._id,
+      text,
+      photo,
+      bonusEarned: onTime ? settings.bonusPoints : 0,
+      bonusMissed: t.bonus && !onTime,
+    });
+  } catch (err) {
+    teamsChanged(team._id);
+    throw err;
   }
+  if (t.done + 1 >= t.total) await Team.updateOne({ _id: team._id }, { finishedAt: new Date() });
   res.json({ ok: true, bonusEarned: onTime ? settings.bonusPoints : 0 });
 });
 

@@ -5,6 +5,8 @@ const Team = mongoose.model(
   new mongoose.Schema({
     name: { type: String, required: true },
     nameKey: { type: String, required: true, unique: true },
+    leader: { type: String, default: '' },
+    mobile: { type: String, default: '' },
     passwordHash: { type: String, required: true },
     order: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],
     current: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
@@ -41,6 +43,7 @@ const answerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 answerSchema.index({ team: 1, question: 1 }, { unique: true });
+answerSchema.index({ status: 1 });
 const Answer = mongoose.model('Answer', answerSchema);
 
 const Settings = mongoose.model(
