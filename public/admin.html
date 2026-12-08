@@ -177,20 +177,20 @@
           <label for="t-mobile">Leader mobile</label>
           <input id="t-mobile" type="tel" placeholder="9876543210">
         </div>
-        <div style="flex: 1; min-width: 140px">
-          <label for="t-password">Password</label>
-          <input id="t-password" required>
+        <div style="flex: 2; min-width: 200px">
+          <label for="t-email">Leader email (login code goes here)</label>
+          <input id="t-email" type="email" placeholder="leader@gmail.com" required>
         </div>
         <button class="green">Create team</button>
       </form>
       <div class="alert error" id="t-error" hidden></div>
       <div class="row between" style="margin-top: 24px">
         <h3 style="font-size: 1.05rem; margin: 0">All teams</h3>
-        <input id="t-search" placeholder="Search team, leader or mobile…" style="max-width: 280px">
+        <input id="t-search" placeholder="Search team, leader, mobile or email…" style="max-width: 300px">
       </div>
       <div class="table-wrap" style="margin-top: 8px">
         <table>
-          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Answered</th><th>Points</th><th></th></tr></thead>
+          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Email</th><th>Answered</th><th>Points</th><th></th></tr></thead>
           <tbody id="teams"></tbody>
         </table>
       </div>
@@ -331,7 +331,7 @@
 
     function matches(t, term) {
       const digits = term.replace(/\D/g, '');
-      return !term || t.name.toLowerCase().includes(term) || t.leader.toLowerCase().includes(term) || (digits && t.mobile.replace(/\D/g, '').includes(digits));
+      return !term || t.name.toLowerCase().includes(term) || t.leader.toLowerCase().includes(term) || (t.email || '').includes(term) || (digits && t.mobile.replace(/\D/g, '').includes(digits));
     }
 
     function drawTeamList() {
@@ -402,16 +402,17 @@
                 <td><strong>${esc(t.name)}</strong></td>
                 <td>${t.leader ? esc(t.leader) : '<span class="muted">Not set</span>'}</td>
                 <td>${t.mobile ? `<a href="tel:${esc(t.mobile)}">${esc(t.mobile)}</a>` : '<span class="muted">Not set</span>'}</td>
+                <td>${t.email ? esc(t.email) : '<span class="tag pending">Missing – cannot log in</span>'}</td>
                 <td>${t.answered} of ${t.total}</td>
                 <td>${t.score}</td>
                 <td><div class="row nowrap">
-                  <button class="small light" data-leader="${t.id}" data-name="${esc(t.name)}" data-current="${esc(t.leader)}" data-mobile="${esc(t.mobile)}">Edit leader</button>
-                  <button class="small light" data-reset="${t.id}" data-name="${esc(t.name)}">Reset password</button>
+                  <button class="small light" data-leader="${t.id}" data-name="${esc(t.name)}" data-current="${esc(t.leader)}" data-mobile="${esc(t.mobile)}" data-email="${esc(t.email)}">Edit leader</button>
+                  <button class="small light" data-code="${t.id}" data-name="${esc(t.name)}">Show login code</button>
                   <button class="small red" data-remove="${t.id}" data-name="${esc(t.name)}">Delete</button>
                 </div></td>
               </tr>`
             )
-            .join('') || `<tr><td colspan="6" class="muted">${term ? 'No teams match your search.' : 'No teams yet.'}</td></tr>`;
+            .join('') || `<tr><td colspan="7" class="muted">${term ? 'No teams match your search.' : 'No teams yet.'}</td></tr>`;
     }
 
     async function loadResults() {
@@ -620,7 +621,7 @@
       run(async () => {
         setAlert('t-error', '');
         try {
-          await api('/api/admin/teams', 'POST', { name: $('t-name').value, leader: $('t-leader').value, mobile: $('t-mobile').value, password: $('t-password').value });
+          await api('/api/admin/teams', 'POST', { name: $('t-name').value, leader: $('t-leader').value, mobile: $('t-mobile').value, email: $('t-email').value });
         } catch (err) {
           if (err.status === 401) throw err;
           return setAlert('t-error', err.message);
@@ -631,7 +632,7 @@
     };
 
     $('teams').onclick = (e) => {
-      const reset = e.target.closest('[data-reset]');
+      const code = e.target.closest('[data-code]');
       const remove = e.target.closest('[data-remove]');
       const leader = e.target.closest('[data-leader]');
       if (leader)
@@ -640,15 +641,18 @@
           if (name === null) return;
           const mobile = prompt(`Leader mobile number for ${leader.dataset.name}:`, leader.dataset.mobile);
           if (mobile === null) return;
-          await api(`/api/admin/teams/${leader.dataset.leader}/leader`, 'POST', { leader: name, mobile });
+          const email = prompt(`Leader email for ${leader.dataset.name} (the login code is sent here):`, leader.dataset.email);
+          if (email === null) return;
+          await api(`/api/admin/teams/${leader.dataset.leader}/leader`, 'POST', { leader: name, mobile, email });
           await loadTeams();
         });
-      if (reset)
+      if (code)
         run(async () => {
-          const password = prompt(`New password for ${reset.dataset.name}:`);
-          if (password === null) return;
-          await api(`/api/admin/teams/${reset.dataset.reset}/password`, 'POST', { password });
-          alert(`Password changed for ${reset.dataset.name}.`);
+          if (!confirm(`Show the login code for ${code.dataset.name}? Only give it to that team (check the leader's name or phone).`)) return;
+          const result = await api(`/api/admin/teams/${code.dataset.code}/code`, 'POST');
+          alert(`Login code for ${code.dataset.name}: ${result.code}
+
+It works for ${result.minutes} minutes. The team types its name on the login page, presses "Send login code", then enters this code (it is the same code as in the email).`);
         });
       if (remove)
         run(async () => {

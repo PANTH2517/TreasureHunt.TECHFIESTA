@@ -1,7 +1,10 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const { sendMail, codeMail } = require('../mail');
 const { Team, Answer } = require('../models');
 const {
+  OTP_MINUTES,
+  newCode,
   fail,
   upload,
   saveImage,
@@ -64,11 +67,60 @@ async function trail(team, settings) {
   return { total: team.order.length, done, next, bonus, secondsLeft };
 }
 
-router.post('/login', async (req, res) => {
-  const team = await Team.findOne({ nameKey: String(req.body.name || '').trim().toLowerCase() }, 'name passwordHash').lean();
-  if (!team || !(await bcrypt.compare(String(req.body.password || ''), team.passwordHash))) {
-    throw fail(401, 'Wrong team name or password.');
+const RESEND_SECONDS = 60;
+const SENDS_PER_HOUR = 6;
+const MAX_TRIES = 5;
+
+function hideEmail(email) {
+  const [user, domain] = email.split('@');
+  return `${user.slice(0, 2)}${'•'.repeat(Math.max(2, user.length - 2))}@${domain}`;
+}
+
+async function findTeam(name) {
+  const team = await Team.findOne({ nameKey: String(name || '').trim().toLowerCase() }).lean();
+  if (!team) throw fail(404, 'No team with that name. Check the spelling, or ask the organisers.');
+  return team;
+}
+
+router.post('/code', async (req, res) => {
+  const team = await findTeam(req.body.name);
+  if (!team.email) return res.json({ noEmail: true, minutes: OTP_MINUTES });
+  const now = Date.now();
+  const waited = team.otpSentAt ? Math.floor((now - new Date(team.otpSentAt).getTime()) / 1000) : Infinity;
+  if (waited < RESEND_SECONDS) {
+    return res.status(429).json({ error: `A code was just sent. You can ask again in ${RESEND_SECONDS - waited} seconds.`, wait: RESEND_SECONDS - waited, sentTo: hideEmail(team.email) });
   }
+  const freshWindow = !team.otpWindowAt || now - new Date(team.otpWindowAt).getTime() > 3600000;
+  const sends = freshWindow ? 0 : team.otpSends || 0;
+  if (sends >= SENDS_PER_HOUR) throw fail(429, 'Too many codes asked for this hour. Check your spam folder, or ask the organisers for your code.');
+  const reuse = team.otpCode && team.otpExpires && new Date(team.otpExpires).getTime() - now > 2 * 60000;
+  const code = reuse ? team.otpCode : newCode();
+  const change = { otpCode: code, otpExpires: new Date(now + OTP_MINUTES * 60000) };
+  if (!reuse) change.otpTries = 0;
+  await Team.updateOne({ _id: team._id }, change);
+  try {
+    await sendMail(codeMail(team.email, team.name, code));
+  } catch (err) {
+    console.error(err.message);
+    return res.status(502).json({ error: 'We could not send the email right now. Try "Resend code" in a minute, or ask the organisers for your code.', sendFailed: true });
+  }
+  await Team.updateOne({ _id: team._id }, { otpSentAt: new Date(now), otpSends: sends + 1, otpWindowAt: freshWindow ? new Date(now) : team.otpWindowAt });
+  res.json({ sentTo: hideEmail(team.email), wait: RESEND_SECONDS, minutes: OTP_MINUTES });
+});
+
+router.post('/verify', async (req, res) => {
+  const team = await findTeam(req.body.name);
+  const code = String(req.body.code || '').replace(/\D/g, '');
+  if (!team.otpCode || !team.otpExpires) throw fail(400, 'Please ask for a login code first.');
+  if (new Date(team.otpExpires).getTime() < Date.now()) throw fail(400, 'This code has expired. Ask for a new one.');
+  if ((team.otpTries || 0) >= MAX_TRIES) throw fail(429, 'Too many wrong tries. Ask for a new code.');
+  const right = code.length === 6 && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(team.otpCode));
+  if (!right) {
+    await Team.updateOne({ _id: team._id }, { $inc: { otpTries: 1 } });
+    const left = MAX_TRIES - (team.otpTries || 0) - 1;
+    throw fail(400, left > 0 ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong code. Ask for a new code.');
+  }
+  await Team.updateOne({ _id: team._id }, { $unset: { otpCode: '', otpExpires: '' }, otpTries: 0 });
   setCookie(res, 'team', { id: team._id });
   res.json({ name: team.name });
 });

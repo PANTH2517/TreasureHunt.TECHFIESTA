@@ -10,6 +10,18 @@ const UPLOADS = path.join(__dirname, '..', 'uploads');
 const SECRET = process.env.JWT_SECRET || 'dev-secret';
 const BOARD_SECONDS = 5;
 
+const OTP_MINUTES = 10;
+
+function newCode() {
+  return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+}
+
+function cleanEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120)) throw fail(400, 'Please enter a valid email address, for example leader@gmail.com.');
+  return email;
+}
+
 function fail(status, message) {
   const err = new Error(message);
   err.status = status;
@@ -219,7 +231,7 @@ function readCookie(req, name) {
 async function leaderboard() {
   if (memory.board && Date.now() - memory.board.at < BOARD_SECONDS * 1000) return memory.board.rows;
   const [teams, stats] = await Promise.all([
-    Team.find({}, 'name leader mobile').lean(),
+    Team.find({}, 'name leader mobile email').lean(),
     Answer.aggregate([
       { $lookup: { from: 'questions', localField: 'question', foreignField: '_id', as: 'q' } },
       {
@@ -250,6 +262,7 @@ async function leaderboard() {
       name: t.name,
       leader: t.leader || '',
       mobile: t.mobile || '',
+      email: t.email || '',
       score: s.score,
       solved: s.solved,
       answered: s.answered,
@@ -265,6 +278,9 @@ async function leaderboard() {
 
 module.exports = {
   UPLOADS,
+  OTP_MINUTES,
+  newCode,
+  cleanEmail,
   fail,
   upload,
   saveImage,

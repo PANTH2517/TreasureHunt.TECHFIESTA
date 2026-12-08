@@ -1,7 +1,9 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
 const { Team, Question, Answer } = require('../models');
 const {
+  OTP_MINUTES,
+  newCode,
+  cleanEmail,
   fail,
   upload,
   saveImage,
@@ -174,7 +176,7 @@ router.get('/teams', async (req, res) => {
   const rows = [...(await leaderboard())];
   const total = (await getQuestions()).list.length;
   rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  res.json(rows.map((r) => ({ id: r.id, name: r.name, leader: r.leader, mobile: r.mobile, score: r.score, answered: r.answered, pending: r.pending, total })));
+  res.json(rows.map((r) => ({ id: r.id, name: r.name, leader: r.leader, mobile: r.mobile, email: r.email, score: r.score, answered: r.answered, pending: r.pending, total })));
 });
 
 function cleanMobile(value) {
@@ -186,14 +188,14 @@ function cleanMobile(value) {
 
 router.post('/teams', async (req, res) => {
   const name = String(req.body.name || '').trim();
-  const password = String(req.body.password || '');
   const leader = String(req.body.leader || '').trim();
   const mobile = cleanMobile(req.body.mobile);
+  const email = cleanEmail(req.body.email);
   if (name.length < 2 || name.length > 40) throw fail(400, 'Team name must be 2 to 40 characters.');
   if (leader.length > 60) throw fail(400, 'Team leader name must be 60 characters or less.');
-  if (password.length < 4) throw fail(400, 'Password must be at least 4 characters.');
+  if (!email) throw fail(400, "Please enter the leader's email. The login code is sent there.");
   if (await Team.exists({ nameKey: name.toLowerCase() })) throw fail(409, 'That team name is already taken.');
-  await Team.create({ name, nameKey: name.toLowerCase(), leader, mobile, passwordHash: await bcrypt.hash(password, 8) });
+  await Team.create({ name, nameKey: name.toLowerCase(), leader, mobile, email });
   teamsChanged();
   res.json({ ok: true });
 });
@@ -201,16 +203,21 @@ router.post('/teams', async (req, res) => {
 router.post('/teams/:id/leader', async (req, res) => {
   const leader = String(req.body.leader || '').trim();
   if (leader.length > 60) throw fail(400, 'Team leader name must be 60 characters or less.');
-  await Team.updateOne({ _id: req.params.id }, { leader, mobile: cleanMobile(req.body.mobile) });
+  await Team.updateOne({ _id: req.params.id }, { leader, mobile: cleanMobile(req.body.mobile), email: cleanEmail(req.body.email) });
   teamsChanged(req.params.id);
   res.json({ ok: true });
 });
 
-router.post('/teams/:id/password', async (req, res) => {
-  const password = String(req.body.password || '');
-  if (password.length < 4) throw fail(400, 'Password must be at least 4 characters.');
-  await Team.updateOne({ _id: req.params.id }, { passwordHash: await bcrypt.hash(password, 8) });
-  res.json({ ok: true });
+router.post('/teams/:id/code', async (req, res) => {
+  const team = await Team.findById(req.params.id, 'otpCode otpExpires').lean();
+  if (!team) throw fail(404, 'Team not found.');
+  const now = Date.now();
+  const reuse = team.otpCode && team.otpExpires && new Date(team.otpExpires).getTime() - now > 2 * 60000;
+  const code = reuse ? team.otpCode : newCode();
+  const change = { otpCode: code, otpExpires: new Date(now + OTP_MINUTES * 60000) };
+  if (!reuse) change.otpTries = 0;
+  await Team.updateOne({ _id: team._id }, change);
+  res.json({ code, minutes: OTP_MINUTES });
 });
 
 router.delete('/teams/:id', async (req, res) => {

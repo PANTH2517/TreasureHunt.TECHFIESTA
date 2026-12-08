@@ -11,7 +11,7 @@ npm run dev
 
 Open http://localhost:3000. Choose **Participant** or **Admin** on the login screen.
 
-- Demo team accounts in `server/teams.js` (and the clues in `server/questions.js`, last year's 122 clues) are created the first time the server starts with an empty database. After that, manage teams and questions on the admin page.
+- Demo teams in `server/teams.js` (log in with the team name; the code is printed in the server window) (and the clues in `server/questions.js`, last year's 122 clues) are created the first time the server starts with an empty database. After that, manage teams and questions on the admin page.
 - Admin password is `ADMIN_PASSWORD` in `.env`.
 
 `npm run dev` uses a built-in test database. For the real event, put your MongoDB link in `MONGODB_URI` in `.env` and run `npm start`.
@@ -30,10 +30,31 @@ Website pages on **Vercel**, server on **Render**, database on **MongoDB Atlas**
 1. Sign up free.
 2. On the dashboard copy the **API environment variable**. It looks like `cloudinary://123:abc@your-cloud`.
 
+### Login codes by email (Brevo, with Gmail as backup)
+Teams log in with their team name and a 6-digit code emailed to the team leader. There are no team passwords.
+
+**Brevo (main, free 300 emails a day)**
+1. Sign up at brevo.com.
+2. **Senders, domains & dedicated IPs → Senders → Add a sender**: add the club email (for example the club's Gmail) and confirm it from the email Brevo sends.
+3. **SMTP & API → API keys → Generate a new API key**. Put it in `BREVO_API_KEY`, and the sender email in `BREVO_SENDER`.
+
+**Gmail (backup, about 500 a day, used only if Brevo fails or hits its limit)**
+1. On the club Gmail account, turn on **2-Step Verification** (myaccount.google.com → Security).
+2. Open myaccount.google.com/apppasswords, create an app password named "Treasure Hunt", and copy the 16 letters.
+3. Put the Gmail address in `GMAIL_USER` and the 16 letters in `GMAIL_APP_PASSWORD`.
+
+**Moving to Zoho ZeptoMail later** (needs your own domain): verify the domain in ZeptoMail, create a Mail Agent, then set `ZEPTOMAIL_TOKEN` (the "Send Mail token") and `ZEPTOMAIL_FROM` (for example `hunt@yourfest.in`). ZeptoMail is then used first, with Brevo and Gmail as backups. No code change is needed.
+
+How it behaves:
+- A code works for 10 minutes and allows 5 wrong tries. Asking again within a few minutes sends the same code. A new code can be asked for every 60 seconds, up to 6 times an hour per team.
+- A team stays logged in on its phone for 2 days, so refreshing or closing the browser does not need a new code.
+- **Team Management → Show login code** shows a team's current code, for teams whose email does not arrive. It is the same code as in the email.
+- Without any email settings (local testing), codes are printed in the server window instead of emailed.
+
 ### 3. Render (server)
 1. Push this project to GitHub.
 2. On Render: **New → Blueprint**, pick the repository. It reads `render.yaml`.
-3. Fill in `MONGODB_URI`, `ADMIN_PASSWORD` and `CLOUDINARY_URL`. `JWT_SECRET` is made for you.
+3. Fill in `MONGODB_URI`, `ADMIN_PASSWORD`, `CLOUDINARY_URL`, `BREVO_API_KEY`, `BREVO_SENDER`, `GMAIL_USER` and `GMAIL_APP_PASSWORD`. `JWT_SECRET` is made for you.
 4. When it is live, open `https://<your-app>.onrender.com/api/health`. It should show `{"ok":true}`.
 
 The Render link alone is a full working website. Vercel is optional.
@@ -44,7 +65,8 @@ The Render link alone is a full working website. Vercel is optional.
 3. Open the Vercel link. All `/api` calls go through Vercel to Render, so logins work as normal.
 
 ### Before the event
-- On the real database the demo teams are not created. Add teams in **Team Management**.
+- On the real database the demo teams are not created. Add teams in **Team Management**, with each leader's email.
+- Send yourself a test code before the event, and tell teams to check their spam folder.
 - The 122 clues from last year are added once if the database has no questions. Delete or edit them in **View Questions**.
 - Render's free server sleeps after 15 minutes with no visits, and the first visit then takes about a minute. Open the site 5 minutes before the start, or set a free monitor (for example UptimeRobot) to open `/api/health` every 10 minutes.
 - Keep Render at **1 instance**. The server keeps the hunt in memory to stay fast.
@@ -56,7 +78,8 @@ The Render link alone is a full working website. Vercel is optional.
 server/index.js         starts the website
 server/models.js        teams, questions, answers, settings
 server/common.js        login cookies, photo uploads (Cloudinary or uploads/), memory cache, leaderboard
-server/teams.js         team names and passwords
+server/teams.js         demo team names, leaders and emails
+server/mail.js          sends login code emails (ZeptoMail, Brevo, Gmail)
 server/routes/team.js   login, get clue (random order per team), send answer
 server/routes/admin.js  hunt control, questions, teams, review answers, leaderboard
 public/                 the pages (index, play, leaderboard, admin)

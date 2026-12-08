@@ -18,57 +18,158 @@
       <button type="button" id="as-admin">Admin</button>
     </div>
 
-    <div id="name-field">
+    <div id="team-step">
       <label for="name">Team name</label>
-      <input id="name" autocomplete="username">
+      <input id="name" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <p class="muted small-note">We'll email a 6-digit login code to your team leader.</p>
     </div>
-    <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" required>
+
+    <div id="code-step" hidden>
+      <p class="code-sent" id="code-sent"></p>
+      <label for="code">Login code</label>
+      <input id="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••">
+      <div class="code-links">
+        <button type="button" class="link" id="resend" disabled>Resend code</button>
+        <button type="button" class="link" id="change">Change team</button>
+      </div>
+      <p class="muted small-note">Can't find it? Check the spam folder. Still nothing? Ask the organisers for your code.</p>
+    </div>
+
+    <div id="admin-step" hidden>
+      <label for="password">Admin password</label>
+      <input id="password" type="password" autocomplete="current-password">
+    </div>
 
     <div class="alert error" id="error" hidden></div>
-    <button class="full" id="submit">Start adventure</button>
+    <button class="full" id="submit">Send login code</button>
   </form>
 
   <script type="module">
     import { api, $ } from '/api.js';
 
     let mode = 'team';
+    let step = 'name';
+    let wait = 0;
+    let waitTimer = null;
 
     function showError(message) {
       $('error').textContent = message;
       $('error').hidden = !message;
     }
 
-    function setMode(next) {
-      mode = next;
+    function draw() {
       $('as-team').classList.toggle('on', mode === 'team');
       $('as-admin').classList.toggle('on', mode === 'admin');
-      $('name-field').hidden = mode === 'admin';
-      $('name').required = mode === 'team';
-      $('submit').textContent = mode === 'team' ? 'Start adventure' : 'Open admin panel';
+      $('team-step').hidden = mode !== 'team' || step !== 'name';
+      $('code-step').hidden = mode !== 'team' || step !== 'code';
+      $('admin-step').hidden = mode !== 'admin';
+      $('submit').textContent = mode === 'admin' ? 'Open admin panel' : step === 'name' ? 'Send login code' : 'Verify & start adventure';
+    }
+
+    function setMode(next) {
+      mode = next;
       showError('');
+      draw();
+      (mode === 'admin' ? $('password') : step === 'code' ? $('code') : $('name')).focus();
+    }
+
+    function countdown(seconds) {
+      wait = seconds;
+      clearInterval(waitTimer);
+      const show = () => {
+        $('resend').disabled = wait > 0;
+        $('resend').textContent = wait > 0 ? `Resend code in ${wait}s` : 'Resend code';
+      };
+      show();
+      waitTimer = setInterval(() => {
+        wait = Math.max(0, wait - 1);
+        show();
+        if (!wait) clearInterval(waitTimer);
+      }, 1000);
+    }
+
+    async function sendCode() {
+      const name = $('name').value.trim();
+      if (!name) {
+        $('name').focus();
+        throw new Error('Please type your team name.');
+      }
+      try {
+        const result = await api('/api/team/code', 'POST', { name });
+        if (result.noEmail) {
+          $('code-sent').textContent = 'Your team has no email saved. Ask the organisers for your login code and type it below.';
+          countdown(0);
+        } else {
+          $('code-sent').innerHTML = `Code sent to <strong></strong>. It works for ${result.minutes} minutes.`;
+          $('code-sent').querySelector('strong').textContent = result.sentTo;
+          countdown(result.wait);
+        }
+      } catch (err) {
+        const body = err.body || {};
+        if (err.status === 429 && body.wait) {
+          $('code-sent').innerHTML = 'A code was already sent to <strong></strong>. Use that one.';
+          $('code-sent').querySelector('strong').textContent = body.sentTo;
+          countdown(body.wait);
+        } else if (body.sendFailed) {
+          $('code-sent').textContent = 'The email could not be sent. Try "Resend code" in a minute, or ask the organisers for your code.';
+          countdown(30);
+        } else {
+          throw err;
+        }
+      }
+      step = 'code';
+      draw();
+      $('code').value = '';
+      $('code').focus();
     }
 
     $('as-team').onclick = () => setMode('team');
     $('as-admin').onclick = () => setMode('admin');
-    setMode('team');
+    $('change').onclick = () => {
+      step = 'name';
+      showError('');
+      draw();
+      $('name').focus();
+    };
+    $('resend').onclick = async () => {
+      showError('');
+      $('resend').disabled = true;
+      try {
+        await sendCode();
+      } catch (err) {
+        showError(err.message);
+        $('resend').disabled = false;
+      }
+    };
+    $('code').oninput = () => {
+      $('code').value = $('code').value.replace(/\D/g, '').slice(0, 6);
+      if ($('code').value.length === 6) $('login-form').requestSubmit();
+    };
+    draw();
 
     $('login-form').onsubmit = async (e) => {
       e.preventDefault();
       showError('');
       $('submit').disabled = true;
       try {
-        if (mode === 'team') {
-          await api('/api/team/login', 'POST', { name: $('name').value, password: $('password').value });
-          location.href = '/play';
-        } else {
+        if (mode === 'admin') {
           await api('/api/admin/login', 'POST', { password: $('password').value });
           location.href = '/admin';
+          return;
+        }
+        if (step === 'name') {
+          await sendCode();
+        } else {
+          if ($('code').value.length !== 6) throw new Error('Type the 6-digit code from the email.');
+          await api('/api/team/verify', 'POST', { name: $('name').value.trim(), code: $('code').value });
+          location.href = '/play';
+          return;
         }
       } catch (err) {
         showError(err.message);
-        $('submit').disabled = false;
+        if (step === 'code') $('code').select();
       }
+      $('submit').disabled = false;
     };
   </script>
 </body>

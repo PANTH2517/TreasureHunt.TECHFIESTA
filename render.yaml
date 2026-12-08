@@ -20,3 +20,13 @@ services:
         sync: false
       - key: CLOUDINARY_URL
         sync: false
+      - key: MAIL_FROM_NAME
+        value: Treasure Hunt
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER
+        sync: false
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false

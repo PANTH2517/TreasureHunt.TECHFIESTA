@@ -4,9 +4,9 @@ const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const cookieParser = require('cookie-parser');
-const bcrypt = require('bcryptjs');
 const { Team, Question } = require('./models');
 const { UPLOADS, getSettings, leaderboard, cloudinary } = require('./common');
+const { mailServices } = require('./mail');
 
 fs.mkdirSync(UPLOADS, { recursive: true });
 
@@ -54,6 +54,10 @@ function checkSettings(uri) {
   if (!process.env.ADMIN_PASSWORD) missing.push('ADMIN_PASSWORD');
   if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET || '').length < 16) missing.push('JWT_SECRET (at least 16 characters)');
   if (missing.length) throw new Error('Missing settings: ' + missing.join(', '));
+  const mail = mailServices();
+  if (mail.length) console.log(`Login code emails go through: ${mail.join(', then ')}`);
+  else if (process.env.NODE_ENV === 'production') console.warn('No email service is set up. Teams cannot get login codes by email; use "Show login code" in Team Management.');
+  else console.log('No email service set up: login codes are printed here instead of emailed.');
   if (process.env.CLOUDINARY_URL) cloudinary();
   else if (process.env.NODE_ENV === 'production') console.warn('CLOUDINARY_URL is not set. Photos are saved on the server disk and are lost when it restarts.');
 }
@@ -68,7 +72,7 @@ async function start(uri) {
   await Question.collection.updateMany({}, { $unset: { needsPhoto: '', bonus: '', bonusPoints: '', bonusMinutes: '' } });
   if (process.env.NODE_ENV !== 'production' && !(await Team.exists({}))) {
     for (const t of require('./teams')) {
-      await Team.create({ name: t.name, nameKey: t.name.toLowerCase(), leader: t.leader, mobile: t.mobile, passwordHash: await bcrypt.hash(t.password, 8) });
+      await Team.create({ name: t.name, nameKey: t.name.toLowerCase(), leader: t.leader, mobile: t.mobile, email: t.email });
     }
   }
   if (!(await Question.exists({}))) {

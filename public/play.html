@@ -23,8 +23,7 @@
         <span class="clock-state" id="clock-state"></span>
       </div>
       <div class="clock-times">
-        <div><b id="clock-done">0:00:00</b><span>done</span></div>
-        <div class="right"><b id="clock-left">0:00:00</b><span>left</span></div>
+        <div class="right"><b id="clock-left">0:00:00</b><span>time left</span></div>
       </div>
       <div class="clock-bar"><div id="clock-fill"></div></div>
       <div class="clock-warn" id="clock-warn" hidden></div>
@@ -379,12 +378,20 @@
     }
 
     function tickClock() {
-      if (!clock || !clock.started) return ($('hunt-clock').hidden = true);
+      if (!clock) return ($('hunt-clock').hidden = true);
+      if (!clock.started) {
+        $('hunt-clock').hidden = false;
+        $('hunt-clock').className = 'card hunt-clock waiting';
+        $('clock-state').textContent = 'NOT STARTED';
+        $('clock-left').textContent = time(clock.total);
+        $('clock-fill').style.width = '0%';
+        $('clock-warn').hidden = true;
+        return;
+      }
       const passed = clock.running ? Math.floor((Date.now() - clock.at) / 1000) : 0;
       const done = Math.min(clock.total, clock.elapsed + passed);
       const left = Math.max(0, clock.left - passed);
       $('hunt-clock').hidden = false;
-      $('clock-done').textContent = time(done);
       $('clock-left').textContent = time(left);
       $('clock-fill').style.width = `${clock.total ? (done / clock.total) * 100 : 0}%`;
       $('clock-state').textContent = state === 'ended' ? 'ENDED' : state === 'paused' ? 'PAUSED' : 'LIVE';
@@ -547,6 +554,8 @@
     };
 
     $('logout').onclick = async () => {
+      if (!confirm("Log out? To log back in you will need a new login code from the team leader's email.")) return;
+      await flushDraft();
       await api('/api/team/logout', 'POST');
       location.href = '/';
     };

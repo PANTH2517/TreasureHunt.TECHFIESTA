@@ -498,6 +498,14 @@ td .nowrap { flex-wrap: nowrap; justify-content: flex-end; }
   100% { transform: translate(var(--x), calc(var(--y) + 260px)) rotate(var(--r)); opacity: 0; }
 }
 
+.small-note { font-size: 0.8rem; margin: 8px 0 0; }
+.code-sent { margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 0.88rem; color: #a7f3d0; background: rgba(6, 78, 59, 0.35); border: 1px solid rgba(16, 185, 129, 0.4); overflow-wrap: anywhere; }
+.code-sent strong { color: #fff; }
+.code-input { font: 900 1.6rem var(--mono); letter-spacing: 0.5em; text-align: center; padding: 14px 12px; }
+.code-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
+button.link { min-height: 32px; padding: 4px 0; background: none; border: 0; color: var(--cyan-light); font: 600 0.82rem var(--sans); letter-spacing: 0; text-transform: none; text-decoration: underline; }
+button.link:disabled { color: var(--muted); text-decoration: none; opacity: 1; }
+
 .login-card { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .login-logo polygon { stroke-dasharray: 140; stroke-dashoffset: 140; animation: draw 1.2s ease-out 0.2s forwards; }
 .login-logo polygon + polygon { animation-delay: 0.6s; }
@@ -618,11 +626,11 @@ td .nowrap { flex-wrap: nowrap; justify-content: flex-end; }
 .clock-label { font: 700 0.68rem var(--mono); letter-spacing: 0.12em; color: var(--muted); }
 .clock-state { font: 700 0.65rem var(--mono); letter-spacing: 0.1em; padding: 2px 8px; border-radius: 6px; color: var(--green-light); background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); }
 .hunt-clock.paused .clock-state { color: var(--amber-light); background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); }
+.hunt-clock.waiting .clock-state { color: var(--muted); background: rgba(148, 163, 184, 0.1); border-color: var(--border); }
 .hunt-clock.ended .clock-state { color: var(--rose-light); background: rgba(244, 63, 94, 0.15); border-color: rgba(244, 63, 94, 0.4); }
 .clock-times { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; }
-.clock-times b { display: block; font: 900 1.35rem var(--mono); color: #fff; font-variant-numeric: tabular-nums; }
+.clock-times b { display: block; font: 900 1.6rem var(--mono); color: #fff; font-variant-numeric: tabular-nums; }
 .clock-times span { font: 0.66rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.clock-times .right { text-align: right; }
 .clock-times .right b { color: var(--cyan-light); }
 .clock-bar { height: 4px; margin-top: 10px; border-radius: 999px; background: var(--border); overflow: hidden; }
 .clock-bar div { height: 100%; width: 0; background: var(--gradient); transition: width 1s linear; }

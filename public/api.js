@@ -11,6 +11,7 @@ export async function api(path, method = 'GET', body) {
   if (!res.ok) {
     const err = new Error(data.error || 'Something went wrong. Please try again.');
     err.status = res.status;
+    err.body = data;
     throw err;
   }
   return data;
