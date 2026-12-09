@@ -85,6 +85,7 @@ router.post('/bonus', async (req, res) => {
 router.post('/pause', async (req, res) => {
   const settings = await getSettings();
   if (settings.state !== 'live') throw fail(409, 'The hunt is not running.');
+  if (!settings.clockStart) throw fail(409, 'The hunt has not started yet.');
   await updateSettings({ state: 'paused', pausedAt: new Date() });
   res.json({ ok: true });
 });

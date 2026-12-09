@@ -54,11 +54,10 @@
           <input id="hunt-minutes" type="number" min="1" max="1440" step="1" required>
         </div>
         <button class="light">Save length</button>
-        <button type="button" class="green" id="clock-start">Start hunt now</button>
       </form>
       <div class="alert error" id="clock-error" hidden></div>
       <div class="alert success" id="clock-done-msg" hidden></div>
-      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt now". Teams see the time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
+      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. Teams see the time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
     </section>
 
     <section class="card" id="tab-bonus-settings">
@@ -275,17 +274,15 @@
       $('pending-stat').textContent = s.pending;
       $('pending-count').textContent = s.pending;
       $('pending-count').hidden = !s.pending;
-      $('pause').textContent = s.state === 'paused' ? 'Resume hunt' : 'Pause hunt';
-      $('pause').dataset.state = s.state;
+      const action = s.state === 'paused' ? 'resume' : s.state === 'live' && !s.clock.started ? 'start' : 'pause';
+      $('pause').dataset.action = action;
+      $('pause').textContent = s.state === 'ended' ? 'Hunt ended' : { start: 'Start hunt', pause: 'Pause hunt', resume: 'Resume hunt' }[action];
       $('pause').disabled = s.state === 'ended';
       $('end').disabled = s.state === 'ended';
       $('publish').textContent = s.published ? 'Hide results' : 'Publish results';
       $('publish').dataset.published = s.published;
       adminClock = { ...s.clock, state: s.state, at: Date.now() };
       tickAdminClock();
-      $('clock-start').disabled = s.clock.started || s.state !== 'live';
-      $('clock-start').textContent = s.clock.started ? 'Hunt started' : 'Start hunt now';
-      if (s.state === 'ended') $('clock-start').textContent = 'Hunt ended';
       if (!clockLoaded) {
         $('hunt-minutes').value = s.huntMinutes;
         clockLoaded = true;
@@ -472,7 +469,9 @@
 
     $('pause').onclick = () =>
       run(async () => {
-        await api($('pause').dataset.state === 'paused' ? '/api/admin/resume' : '/api/admin/pause', 'POST');
+        const action = $('pause').dataset.action;
+        if (action === 'start' && !confirm(`Start the hunt now? Every team gets its first clue straight away, and the hunt ends by itself after ${$('hunt-minutes').value} minutes.`)) return;
+        await api({ start: '/api/admin/clock/start', pause: '/api/admin/pause', resume: '/api/admin/resume' }[action], 'POST');
         await loadStatus();
       });
 
@@ -512,13 +511,6 @@
         }
       });
     };
-
-    $('clock-start').onclick = () =>
-      run(async () => {
-        if (!confirm(`Start the hunt now? Every team gets its first clue straight away, and the hunt ends by itself after ${$('hunt-minutes').value} minutes.`)) return;
-        await api('/api/admin/clock/start', 'POST');
-        await loadStatus();
-      });
 
     $('publish').onclick = () =>
       run(async () => {
