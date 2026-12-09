@@ -10,10 +10,19 @@
 <body class="team-page">
   <div class="floaters" id="floaters" aria-hidden="true"></div>
   <div class="banner" id="banner" role="status" hidden></div>
-  <header>
+  <header class="team-bar">
     <div class="inner">
-      <a class="title" href="/play"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg><span><span class="brand">TREASURE HUNT</span><small id="team-name"></small></span></a>
+      <a class="title" href="/play"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="who"><small class="brand-small">TREASURE HUNT</small><strong id="team-name"></strong><span class="leader" id="team-leader" hidden></span></span></a>
       <button class="small light" id="logout">Log out</button>
+    </div>
+    <div class="hunt-clock" id="hunt-clock" hidden>
+      <div class="clock-row">
+        <span class="clock-label">⏱ Time left</span>
+        <b id="clock-left">0:00:00</b>
+        <span class="clock-state" id="clock-state"></span>
+      </div>
+      <div class="clock-bar"><div id="clock-fill"></div></div>
+      <div class="clock-warn" id="clock-warn" hidden></div>
     </div>
   </header>
   <main>
@@ -25,17 +34,6 @@
         <div class="stat">Clues solved<b id="result-solved">0</b></div>
       </div>
       <button type="button" id="board-btn">View full leaderboard</button>
-    </section>
-    <section class="card hunt-clock" id="hunt-clock" hidden>
-      <div class="clock-top">
-        <span class="clock-label">HUNT TIME</span>
-        <span class="clock-state" id="clock-state"></span>
-      </div>
-      <div class="clock-times">
-        <div class="right"><b id="clock-left">0:00:00</b><span>time left</span></div>
-      </div>
-      <div class="clock-bar"><div id="clock-fill"></div></div>
-      <div class="clock-warn" id="clock-warn" hidden></div>
     </section>
 
     <section class="card hero" id="clue-head" hidden>
@@ -50,7 +48,6 @@
       <div class="hero-text">
         <h2 id="q-title"></h2>
         <div class="muted" id="progress-text"></div>
-        <div class="leader" id="team-leader" hidden></div>
       </div>
     </section>
 
@@ -284,7 +281,7 @@
       }
       $('auto-text').hidden = !s.autoSent;
       $('team-name').textContent = s.name;
-      $('team-leader').textContent = [s.leader && `👤 ${s.leader}`, s.mobile && `📞 ${s.mobile}`].filter(Boolean).join('  ·  ');
+      $('team-leader').textContent = [s.leader && `👤 ${s.leader}`, s.mobile && `📞 ${s.mobile}`].filter(Boolean).join('   ');
       $('team-leader').hidden = !s.leader && !s.mobile;
       $('progress-text').textContent = `Answered ${s.done} of ${s.total} clues`;
       $('ring-fg').style.strokeDashoffset = s.total ? 100 - (s.done / s.total) * 100 : 100;
@@ -414,7 +411,7 @@
       if (!clock) return ($('hunt-clock').hidden = true);
       if (!clock.started) {
         $('hunt-clock').hidden = false;
-        $('hunt-clock').className = 'card hunt-clock waiting';
+        $('hunt-clock').className = 'hunt-clock waiting';
         $('clock-state').textContent = 'NOT STARTED';
         $('clock-left').textContent = time(clock.total);
         $('clock-fill').style.width = '0%';
@@ -428,7 +425,7 @@
       $('clock-left').textContent = time(left);
       $('clock-fill').style.width = `${clock.total ? (done / clock.total) * 100 : 0}%`;
       $('clock-state').textContent = state === 'ended' ? 'ENDED' : state === 'paused' ? 'PAUSED' : 'LIVE';
-      $('hunt-clock').className = `card hunt-clock ${state}${state === 'live' && left <= 600 ? ' low' : ''}${state === 'live' && left <= 60 ? ' final' : ''}`;
+      $('hunt-clock').className = `hunt-clock ${state}${state === 'live' && left <= 600 ? ' low' : ''}${state === 'live' && left <= 60 ? ' final' : ''}`;
       $('clock-warn').hidden = !(state === 'live' && left <= 300);
       $('clock-warn').textContent = `Hunt ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}. Anything you have typed or attached is saved and will be submitted automatically if time runs out.`;
       if (state === 'live' && left <= 3) flushDraft();
