@@ -63,8 +63,10 @@ router.post('/clock', async (req, res) => {
 
 router.post('/clock/start', async (req, res) => {
   const settings = await getSettings();
-  if (settings.state !== 'live') throw fail(409, 'The hunt must be running to start the clock.');
-  if (settings.clockStart) throw fail(409, 'The clock is already running.');
+  if (settings.state !== 'live') throw fail(409, 'The hunt must not be paused or ended to start it.');
+  if (settings.clockStart) throw fail(409, 'The hunt has already started.');
+  await Team.updateMany({}, { $unset: { current: '', shownAt: '', currentBonus: '' } });
+  teamsChanged();
   await updateSettings({ clockStart: new Date() });
   res.json({ ok: true });
 });

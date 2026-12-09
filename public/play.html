@@ -90,6 +90,12 @@
       <button class="full" id="submit">Submit answer</button>
     </form>
 
+    <div class="card center state" id="waiting" hidden>
+      <span class="big-icon">⏳</span>
+      <h2>Get ready</h2>
+      <p class="muted">The hunt has not started yet. Keep this page open. Your first clue appears here by itself as soon as the organisers start the hunt.</p>
+    </div>
+
     <div class="card center state" id="paused" hidden>
       <div class="state-icon pause" aria-hidden="true"><span></span><span></span></div>
       <h2>Hunt paused</h2>
@@ -125,6 +131,8 @@
     let refreshAt = null;
     let bonus = null;
     let celebrated = false;
+    let wasWaiting = false;
+    let sending = false;
     let lastDone = null;
     let decryptedId = null;
     let clock = null;
@@ -137,7 +145,7 @@
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function show(id) {
-      for (const view of ['question-form', 'paused', 'finished', 'ended']) $(view).hidden = view !== id;
+      for (const view of ['question-form', 'waiting', 'paused', 'finished', 'ended']) $(view).hidden = view !== id;
     }
 
     function showError(message) {
@@ -252,7 +260,7 @@
     }
 
     async function load(ready) {
-      if (!$('sent').hidden) return;
+      if (!ready && (sending || !$('sent').hidden)) return;
       let s = ready;
       try {
         if (!s) s = await api('/api/team/state');
@@ -260,6 +268,7 @@
         if (err.status === 401) location.href = '/';
         return;
       }
+      if (!ready && (sending || !$('sent').hidden)) return;
       if (refreshAt !== null && s.refreshAt !== refreshAt) return location.reload();
       refreshAt = s.refreshAt;
 
@@ -303,6 +312,14 @@
           : 'Thank you for playing. Results will be announced soon.';
         return show('ended');
       }
+      if (s.state === 'waiting') {
+        $('clue-head').hidden = true;
+        questionId = null;
+        wasWaiting = true;
+        return show('waiting');
+      }
+      if (wasWaiting && s.state === 'live') banner('THE HUNT HAS BEGUN', 'milestone');
+      wasWaiting = false;
       $('clue-head').hidden = false;
       if (s.state === 'paused') {
         $('clue-head').classList.remove('bonus');
@@ -540,6 +557,7 @@
       const form = new FormData();
       form.append('questionId', questionId);
       form.append('answer', $('answer').value);
+      sending = true;
       $('submit').disabled = true;
       $('submit').textContent = 'Sending…';
       clearTimeout(draftTimer);
@@ -555,8 +573,10 @@
         await celebrate(result.bonusEarned
           ? `Sent in time! +${result.bonusEarned} bonus points if the admin accepts it.`
           : 'The admin will check it. Here comes your next clue.');
+        sending = false;
         await load(await next);
       } catch (err) {
+        sending = false;
         showError(err.message);
         replay($('error'), 'shake');
         if (err.status === 409) {
@@ -582,8 +602,11 @@
     };
 
     floaters();
-    load();
-    setInterval(load, 15000);
+    async function poll() {
+      await load();
+      setTimeout(poll, state === 'waiting' ? 5000 : 15000);
+    }
+    poll();
     setInterval(() => {
       tick();
       tickClock();

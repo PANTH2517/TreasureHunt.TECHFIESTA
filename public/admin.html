@@ -54,11 +54,11 @@
           <input id="hunt-minutes" type="number" min="1" max="1440" step="1" required>
         </div>
         <button class="light">Save length</button>
-        <button type="button" class="green" id="clock-start">Start clock now</button>
+        <button type="button" class="green" id="clock-start">Start hunt now</button>
       </form>
       <div class="alert error" id="clock-error" hidden></div>
       <div class="alert success" id="clock-done-msg" hidden></div>
-      <p class="muted">Teams see the time done and time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
+      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt now". Teams see the time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
     </section>
 
     <section class="card" id="tab-bonus-settings">
@@ -269,7 +269,7 @@
 
     async function loadStatus() {
       const s = await api('/api/admin/status');
-      $('state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[s.state];
+      $('state').textContent = s.state === 'live' && !s.clock.started ? 'Not started' : { live: 'Running', paused: 'Paused', ended: 'Ended' }[s.state];
       $('team-count').textContent = s.teams;
       $('answer-count').textContent = s.answers;
       $('pending-stat').textContent = s.pending;
@@ -284,7 +284,7 @@
       adminClock = { ...s.clock, state: s.state, at: Date.now() };
       tickAdminClock();
       $('clock-start').disabled = s.clock.started || s.state !== 'live';
-      $('clock-start').textContent = s.clock.started ? 'Clock is running' : 'Start clock now';
+      $('clock-start').textContent = s.clock.started ? 'Hunt started' : 'Start hunt now';
       if (s.state === 'ended') $('clock-start').textContent = 'Hunt ended';
       if (!clockLoaded) {
         $('hunt-minutes').value = s.huntMinutes;
@@ -515,7 +515,7 @@
 
     $('clock-start').onclick = () =>
       run(async () => {
-        if (!confirm(`Start the hunt clock now? The hunt will end by itself after ${$('hunt-minutes').value} minutes.`)) return;
+        if (!confirm(`Start the hunt now? Every team gets its first clue straight away, and the hunt ends by itself after ${$('hunt-minutes').value} minutes.`)) return;
         await api('/api/admin/clock/start', 'POST');
         await loadStatus();
       });

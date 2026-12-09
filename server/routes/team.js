@@ -39,6 +39,10 @@ function isBonusSpot(seed, index, total, every) {
   return index % every === ((x ^ (x >>> 16)) >>> 0) % every;
 }
 
+function waiting(settings) {
+  return settings.state === 'live' && !settings.clockStart;
+}
+
 async function trail(team, settings) {
   const { list, byId } = await getQuestions();
   const change = {};
@@ -56,7 +60,7 @@ async function trail(team, settings) {
   const done = team.answered.size;
   const nextId = team.order.find((id) => !team.answered.has(id));
   const next = nextId ? byId.get(nextId) : null;
-  if (settings.state === 'live' && next && team.current !== nextId) {
+  if (settings.state === 'live' && !waiting(settings) && next && team.current !== nextId) {
     team.current = nextId;
     team.shownAt = new Date(Date.now() + DECRYPT_GRACE_MS);
     team.currentBonus = isBonusSpot(team.seed, done, team.order.length, settings.bonusEvery);
@@ -141,7 +145,7 @@ router.use(async (req, res, next) => {
 router.get('/state', async (req, res) => {
   const settings = await getSettings();
   const t = await trail(req.team, settings);
-  const q = settings.state === 'live' ? t.next : null;
+  const q = settings.state === 'live' && !waiting(settings) ? t.next : null;
   let result = null;
   if (settings.published) {
     const rows = await leaderboard();
@@ -152,7 +156,7 @@ router.get('/state', async (req, res) => {
     name: req.team.name,
     leader: req.team.leader,
     mobile: req.team.mobile,
-    state: settings.state,
+    state: waiting(settings) ? 'waiting' : settings.state,
     published: settings.published,
     result,
     refreshAt: settings.refreshAt,
@@ -201,6 +205,7 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   const settings = await getSettings();
   if (settings.state === 'paused') throw fail(409, 'The hunt is paused. Your answer is still here, send it again when the hunt resumes.');
   if (settings.state !== 'live') throw fail(409, 'The hunt has ended.');
+  if (waiting(settings)) throw fail(409, 'The hunt has not started yet. Wait for the organisers to start it.');
   const team = req.team;
   const t = await trail(team, settings);
   const q = t.next;
