@@ -17,12 +17,15 @@
     </div>
     <div class="card" id="board" hidden>
       <h2>Leaderboard</h2>
-      <table>
-        <thead><tr><th>Rank</th><th>Team</th><th>Solved</th><th>Points</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
+      <p class="muted" id="mine" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Team</th><th>Solved</th><th>Points</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
     </div>
-    <p class="center"><a href="/">Back to login</a></p>
+    <p class="center"><a href="/" id="back">Back to login</a></p>
   </main>
   <script type="module">
     import { api, $, esc } from '/api.js';
@@ -30,12 +33,22 @@
     const data = await api('/api/leaderboard');
     $('not-yet').hidden = data.published;
     $('board').hidden = !data.published;
+    if (data.loggedIn) {
+      $('back').href = '/play';
+      $('back').textContent = 'Back to my hunt';
+    }
+    const mine = data.rows.find((r) => r.me);
+    if (mine) {
+      $('mine').hidden = false;
+      $('mine').textContent = `Your team is #${mine.rank} of ${data.rows.length} with ${mine.score} points. Your row is highlighted.`;
+    }
     $('rows').innerHTML = data.rows
-      .map(
-        (r) =>
-          `<tr class="${r.rank === 1 && r.score > 0 ? 'winner' : ''}"><td>${r.rank === 1 && r.score > 0 ? '🏆' : r.rank}</td><td>${esc(r.name)}</td><td>${r.solved}</td><td><strong>${r.score}</strong></td></tr>`
-      )
+      .map((r) => {
+        const cls = [r.rank === 1 && r.score > 0 ? 'winner' : '', r.me ? 'me' : ''].join(' ').trim();
+        return `<tr class="${cls}"><td>${r.rank === 1 && r.score > 0 ? '🏆' : r.rank}</td><td>${esc(r.name)}${r.me ? ' <span class="tag">You</span>' : ''}</td><td>${r.solved}</td><td><strong>${r.score}</strong></td></tr>`;
+      })
       .join('');
+    document.querySelector('tr.me')?.scrollIntoView({ block: 'center' });
   </script>
 </body>
 </html>

@@ -16,6 +16,7 @@ const {
   teamsChanged,
   setCookie,
   readCookie,
+  leaderboard,
 } = require('../common');
 
 const DECRYPT_GRACE_MS = 4000;
@@ -141,12 +142,19 @@ router.get('/state', async (req, res) => {
   const settings = await getSettings();
   const t = await trail(req.team, settings);
   const q = settings.state === 'live' ? t.next : null;
+  let result = null;
+  if (settings.published) {
+    const rows = await leaderboard();
+    const mine = rows.find((r) => String(r.id) === String(req.team._id));
+    if (mine) result = { rank: mine.rank, score: mine.score, solved: mine.solved, teams: rows.length };
+  }
   res.json({
     name: req.team.name,
     leader: req.team.leader,
     mobile: req.team.mobile,
     state: settings.state,
     published: settings.published,
+    result,
     refreshAt: settings.refreshAt,
     total: t.total,
     done: t.done,

@@ -5,7 +5,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cookieParser = require('cookie-parser');
 const { Team, Question } = require('./models');
-const { UPLOADS, getSettings, leaderboard, cloudinary } = require('./common');
+const { UPLOADS, getSettings, leaderboard, cloudinary, readCookie } = require('./common');
 const { mailServices } = require('./mail');
 
 fs.mkdirSync(UPLOADS, { recursive: true });
@@ -30,7 +30,12 @@ app.get('/api/health', (req, res) => {
 app.get('/api/leaderboard', async (req, res) => {
   const settings = await getSettings();
   const rows = settings.published ? await leaderboard() : [];
-  res.json({ published: settings.published, rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved })) });
+  const me = readCookie(req, 'team');
+  res.json({
+    published: settings.published,
+    loggedIn: Boolean(me),
+    rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved, me: Boolean(me && String(r.id) === String(me.id)) })),
+  });
 });
 
 app.use((req, res, next) => {

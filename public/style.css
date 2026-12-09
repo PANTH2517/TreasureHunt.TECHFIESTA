@@ -243,6 +243,15 @@ th { font: 700 0.7rem var(--mono); letter-spacing: 0.05em; text-transform: upper
 tr.flash td { background: rgba(6, 182, 212, 0.12); }
 tr.winner td { background: rgba(245, 158, 11, 0.1); color: var(--amber-light); font-weight: 700; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+tr.me td { background: rgba(6, 182, 212, 0.14); color: var(--cyan-light); font-weight: 700; }
+tr.me td:first-child { box-shadow: inset 3px 0 0 var(--cyan); }
+
+.result { text-align: center; border-color: rgba(6, 182, 212, 0.45); }
+.result-rank { margin: 10px 0 14px; }
+.result-rank span, .result-rank small { display: block; font: 0.7rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.result-rank b { display: block; font: 900 3rem var(--mono); line-height: 1.1; background: var(--gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.result-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; text-align: left; }
+.result button { width: 100%; }
 
 .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font: 700 0.7rem var(--mono); letter-spacing: 0.04em; text-transform: uppercase; border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text-2); white-space: nowrap; }
 .tag.pending { background: rgba(245, 158, 11, 0.12); color: var(--amber-light); border-color: rgba(245, 158, 11, 0.35); }

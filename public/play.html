@@ -17,6 +17,15 @@
     </div>
   </header>
   <main>
+    <section class="card result" id="result" hidden>
+      <span class="clock-label">RESULTS ARE OUT</span>
+      <div class="result-rank"><span>Your rank</span><b id="result-rank">–</b><small id="result-teams"></small></div>
+      <div class="result-stats">
+        <div class="stat">Points<b id="result-score">0</b></div>
+        <div class="stat">Clues solved<b id="result-solved">0</b></div>
+      </div>
+      <button type="button" id="board-btn">View full leaderboard</button>
+    </section>
     <section class="card hunt-clock" id="hunt-clock" hidden>
       <div class="clock-top">
         <span class="clock-label">HUNT TIME</span>
@@ -257,6 +266,13 @@
       state = s.state;
       clock = { ...s.clock, at: Date.now() };
       tickClock();
+      $('result').hidden = !s.result;
+      if (s.result) {
+        $('result-rank').textContent = `#${s.result.rank}`;
+        $('result-teams').textContent = `out of ${s.result.teams} teams`;
+        $('result-score').textContent = s.result.score;
+        $('result-solved').textContent = s.result.solved;
+      }
       $('auto-text').hidden = !s.autoSent;
       $('team-name').textContent = s.name;
       $('team-leader').textContent = [s.leader && `👤 ${s.leader}`, s.mobile && `📞 ${s.mobile}`].filter(Boolean).join('  ·  ');
@@ -282,8 +298,8 @@
 
       if (s.state === 'ended') {
         $('clue-head').hidden = true;
-        $('ended-text').innerHTML = s.published
-          ? 'Results are out. <a href="/leaderboard">See the leaderboard</a>.'
+        $('ended-text').textContent = s.published
+          ? 'Thank you for playing. Your result is shown above.'
           : 'Thank you for playing. Results will be announced soon.';
         return show('ended');
       }
@@ -551,6 +567,11 @@
       }
       $('submit').disabled = false;
       $('submit').textContent = 'Submit answer';
+    };
+
+    $('board-btn').onclick = async () => {
+      await flushDraft();
+      location.href = '/leaderboard';
     };
 
     $('logout').onclick = async () => {
