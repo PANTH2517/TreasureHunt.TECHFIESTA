@@ -156,6 +156,7 @@ router.get('/state', async (req, res) => {
     name: req.team.name,
     leader: req.team.leader,
     mobile: req.team.mobile,
+    email: req.team.email || '',
     state: waiting(settings) ? 'waiting' : settings.state,
     published: settings.published,
     result,
