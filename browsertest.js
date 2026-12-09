@@ -6,6 +6,7 @@ const PASSWORD = process.env.ADMIN_PASSWORD;
 const BOTS = Number(process.env.BOTS || 20);
 const MINUTES = Number(process.env.MINUTES || 4);
 const SHOW = process.env.SHOW === '1';
+const LIGHT = Number(process.env.LIGHT_BOTS || 0);
 const SHOTS = 'bot-screens';
 
 const timings = {};
@@ -21,24 +22,44 @@ async function api(path, opts = {}, cookie) {
   return { res, body };
 }
 
+async function timed(kind, path, opts = {}, cookie) {
+  const start = performance.now();
+  try {
+    const res = await fetch(BASE + path, { ...opts, headers: { ...(opts.headers || {}), ...(cookie ? { cookie } : {}) } });
+    const body = await res.json().catch(() => ({}));
+    note(kind, performance.now() - start);
+    if (!res.ok) problem(`${kind}: ${res.status} ${body.error || ''}`.trim());
+    return { res, body };
+  } catch (err) {
+    problem(`${kind}: ${err.cause?.code || err.message}`);
+    return { res: null, body: {} };
+  }
+}
+
 async function main() {
   if (!PASSWORD) throw new Error('Set ADMIN_PASSWORD first.');
-  console.log(`Browser bots on ${BASE}: ${BOTS} bots for ${MINUTES} minutes`);
+  console.log(`Bots on ${BASE}: ${BOTS} real browsers + ${LIGHT} light bots = ${BOTS + LIGHT} teams, for ${MINUTES} minutes`);
   const login = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }) });
   if (!login.res.ok) throw new Error('Admin login failed. Check BASE and ADMIN_PASSWORD.');
   const admin = login.res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 
   const status = (await api('/api/admin/status', {}, admin)).body;
   if (status.state !== 'live' || status.clock.started || status.answers > 0) {
-    throw new Error('The hunt must be "Not started" with 0 answers. Press "Restart hunt" in Admin first. Nothing was changed.');
+    const found = [`status: ${status.state}`, `clock started: ${status.clock && status.clock.started ? 'yes' : 'no'}`, `answers: ${status.answers}`].join(', ');
+    throw new Error(`The hunt must be "Not started" with 0 answers. Found ${found}. Press "Restart hunt" in Admin first. Nothing was changed.`);
   }
   const oldMinutes = status.huntMinutes;
 
   for (let i = 1; i <= BOTS; i++) {
     await api('/api/admin/teams', { method: 'POST', body: JSON.stringify({ name: `Bot Team ${i}`, leader: `Bot Leader ${i}`, mobile: `80000${String(i).padStart(5, '0')}`, email: `bot${i}@example.com` }) }, admin);
   }
-  const bots = (await api('/api/admin/teams', {}, admin)).body.filter((r) => /^Bot Team \d+$/.test(r.name));
-  console.log(`Bot teams ready: ${bots.length}`);
+  for (let i = 1; i <= LIGHT; i++) {
+    await api('/api/admin/teams', { method: 'POST', body: JSON.stringify({ name: `Load Team ${i}`, leader: `Load Leader ${i}`, mobile: `90000${String(i).padStart(5, '0')}`, email: `load${i}@example.com` }) }, admin);
+  }
+  const allRows = (await api('/api/admin/teams', {}, admin)).body;
+  const bots = allRows.filter((r) => /^Bot Team \d+$/.test(r.name));
+  const lights = allRows.filter((r) => /^Load Team \d+$/.test(r.name) && Number(r.name.split(' ')[2]) <= LIGHT);
+  console.log(`Bot teams ready: ${bots.length} browser + ${lights.length} light`);
 
   let cleaned = false;
   const cleanup = async () => {
@@ -47,7 +68,7 @@ async function main() {
     console.log('Cleaning up: restarting the hunt and deleting the bot teams…');
     await api('/api/admin/restart', { method: 'POST' }, admin);
     if (oldMinutes < MINUTES + 2) await api('/api/admin/clock', { method: 'POST', body: JSON.stringify({ minutes: oldMinutes }) }, admin);
-    for (const row of bots) await api(`/api/admin/teams/${row.id}`, { method: 'DELETE' }, admin);
+    for (const row of [...bots, ...lights]) await api(`/api/admin/teams/${row.id}`, { method: 'DELETE' }, admin);
     console.log('Clean-up done.');
   };
   process.on('SIGINT', async () => {
@@ -58,8 +79,9 @@ async function main() {
 
   fs.rmSync(SHOTS, { recursive: true, force: true });
   fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch({ headless: !SHOW });
+  let browser = null;
   try {
+    browser = await chromium.launch({ headless: !SHOW });
     const maker = await browser.newPage();
     const photo = Buffer.from(
       (await maker.evaluate(() => {
@@ -169,7 +191,53 @@ async function main() {
       }
     };
 
+    const photoBlob = new Blob([photo], { type: 'image/jpeg' });
+    let lightAnswers = 0;
+    const lightBot = async (cookie) => {
+      await sleep(Math.random() * 15000);
+      let nextAnswer = Date.now() + 45000 + Math.random() * 60000;
+      let nextDraft = Date.now() + 20000 + Math.random() * 20000;
+      while (Date.now() < end) {
+        const q = (await timed('Light bots: clue check', '/api/team/state', {}, cookie)).body.question;
+        if (q && Date.now() >= nextDraft) {
+          const draft = new FormData();
+          draft.append('questionId', q.id);
+          draft.append('text', 'typing an answer');
+          await timed('Light bots: draft save', '/api/team/draft', { method: 'POST', body: draft }, cookie);
+          nextDraft = Date.now() + 30000 + Math.random() * 30000;
+        }
+        if (q && Date.now() >= nextAnswer) {
+          const form = new FormData();
+          form.append('questionId', q.id);
+          form.append('answer', 'test answer');
+          if (q.answerType !== 'text') form.append('photo', photoBlob, 'photo.jpg');
+          const r = await timed('Light bots: answer sent', '/api/team/answer', { method: 'POST', body: form }, cookie);
+          if (r.res && r.res.ok) lightAnswers++;
+          await timed('Light bots: clue check', '/api/team/state', {}, cookie);
+          nextAnswer = Date.now() + 60000 + Math.random() * 60000;
+        }
+        await sleep(15000);
+      }
+    };
+    const adminScreen = async () => {
+      while (Date.now() < end) {
+        await timed('Admin screen refresh', '/api/admin/status', {}, admin);
+        await timed('Admin screen refresh', '/api/admin/teams', {}, admin);
+        await sleep(10000);
+      }
+    };
+
     const running = bots.map((row, i) => runBot(row, i + 1));
+    const lightCookies = (
+      await Promise.all(
+        lights.map(async (row) => {
+          const code = (await api(`/api/admin/teams/${row.id}/code`, { method: 'POST' }, admin)).body.code;
+          const r = await timed('Light bots: login', '/api/team/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: row.name, code }) });
+          return r.res && r.res.ok ? r.res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') : null;
+        })
+      )
+    ).filter(Boolean);
+    if (LIGHT) console.log(`Light bots logged in: ${lightCookies.length}`);
     while (pages.length < bots.length) await sleep(500);
     await sleep(5000);
     if (oldMinutes < MINUTES + 2) await api('/api/admin/clock', { method: 'POST', body: JSON.stringify({ minutes: MINUTES + 2 }) }, admin);
@@ -177,12 +245,12 @@ async function main() {
     console.log('Hunt started for the bots.');
     end = Date.now() + MINUTES * 60000;
     started = true;
-    const progress = setInterval(() => console.log(`  …running, ${answers} answers sent through the real page`), 60000);
-    await Promise.all(running);
+    const progress = setInterval(() => console.log(`  …running, ${answers} answers from real browsers, ${lightAnswers} from light bots`), 60000);
+    await Promise.all([...running, ...lightCookies.map(lightBot), adminScreen(), adminScreen()]);
     clearInterval(progress);
-    console.log(`Answers sent through the real page: ${answers}`);
+    console.log(`Answers sent: ${answers} from real browsers, ${lightAnswers} from light bots`);
   } finally {
-    await browser.close();
+    if (browser) await browser.close().catch(() => {});
     await cleanup();
   }
 

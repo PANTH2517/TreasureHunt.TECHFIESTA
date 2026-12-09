@@ -39,7 +39,8 @@ async function main() {
 
   const status = (await call('adminStatus', '/api/admin/status', {}, admin)).body;
   if (status.state !== 'live' || status.clock.started || status.answers > 0) {
-    throw new Error('The hunt must be "Not started" with 0 answers. Press "Restart hunt" in Admin first. Nothing was changed.');
+    const found = [`status: ${status.state}`, `clock started: ${status.clock && status.clock.started ? 'yes' : 'no'}`, `answers: ${status.answers}`].join(', ');
+    throw new Error(`The hunt must be "Not started" with 0 answers. Found ${found}. Press "Restart hunt" in Admin first. Nothing was changed.`);
   }
   const oldMinutes = status.huntMinutes;
 
