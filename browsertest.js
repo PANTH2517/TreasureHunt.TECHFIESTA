@@ -168,13 +168,19 @@ async function main() {
           }
           note('Submit → "Answer sent" card', performance.now() - t);
           answers++;
-          while (await page.$('#sent:not([hidden])')) {
-            if ((await page.textContent('#q-title')) !== title) {
-              await shot('Next clue started decoding under the "Answer sent" card');
-              break;
-            }
-            await sleep(50);
-          }
+          const underCard = await page
+            .waitForFunction(
+              (old) => {
+                const open = !document.getElementById('sent').hidden;
+                if (!open) return 'closed';
+                return document.getElementById('q-title').textContent !== old ? 'changed' : false;
+              },
+              title,
+              { polling: 50, timeout: 30000 }
+            )
+            .then((h) => h.jsonValue())
+            .catch(() => 'closed');
+          if (underCard === 'changed') await shot('Next clue started decoding under the "Answer sent" card');
           const moved = await page
             .waitForFunction((old) => {
               const done = document.getElementById('decrypt').textContent.includes('DECRYPTED');
@@ -231,9 +237,18 @@ async function main() {
     const lightCookies = (
       await Promise.all(
         lights.map(async (row) => {
-          const code = (await api(`/api/admin/teams/${row.id}/code`, { method: 'POST' }, admin)).body.code;
-          const r = await timed('Light bots: login', '/api/team/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: row.name, code }) });
-          return r.res && r.res.ok ? r.res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') : null;
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            const code = (await api(`/api/admin/teams/${row.id}/code`, { method: 'POST' }, admin).catch(() => ({ body: {} }))).body.code;
+            if (!code) {
+              await sleep(2000);
+              continue;
+            }
+            const r = await timed('Light bots: login', '/api/team/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: row.name, code }) });
+            if (r.res && r.res.ok) return r.res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+            await sleep(2000);
+          }
+          problem('Light bot could not log in after 3 tries');
+          return null;
         })
       )
     ).filter(Boolean);

@@ -18,7 +18,7 @@ Open http://localhost:3000. Choose **Participant** or **Admin** on the login scr
 
 ## Deploy (all free)
 
-Website pages on **Vercel**, server on **Render**, database on **MongoDB Atlas**, photos on **Cloudinary**.
+Website and server on **Render**, database on **MongoDB Atlas**, photos on **Cloudinary**.
 
 ### 1. MongoDB Atlas (database)
 1. Create a free **M0** cluster.
@@ -57,12 +57,7 @@ How it behaves:
 3. Fill in `MONGODB_URI`, `ADMIN_PASSWORD`, `CLOUDINARY_URL`, `BREVO_API_KEY`, `BREVO_SENDER`, `GMAIL_USER` and `GMAIL_APP_PASSWORD`. `JWT_SECRET` is made for you.
 4. When it is live, open `https://<your-app>.onrender.com/api/health`. It should show `{"ok":true}`.
 
-The Render link alone is a full working website. Vercel is optional.
-
-### 4. Vercel (pages)
-1. In `vercel.json` replace both `YOUR-RENDER-APP.onrender.com` with your Render address and push.
-2. On Vercel: **Add New → Project**, pick the repository and deploy. The settings come from `vercel.json`.
-3. Open the Vercel link. All `/api` calls go through Vercel to Render, so logins work as normal.
+The Render link is the full website. Share it with the teams.
 
 ### Before the event
 - On the real database the demo teams are not created. Add teams in **Team Management**, with each leader's email.
@@ -84,7 +79,6 @@ server/routes/team.js   login, get clue (random order per team), send answer
 server/routes/admin.js  hunt control, questions, teams, review answers, leaderboard
 public/                 the pages (index, play, leaderboard, admin)
 render.yaml             Render server settings
-vercel.json             Vercel pages settings, sends /api to Render
 ```
 
 ## How it works

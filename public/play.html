@@ -606,7 +606,7 @@
     floaters();
     async function poll() {
       await load();
-      setTimeout(poll, state === 'waiting' ? 5000 : 15000);
+      setTimeout(poll, state === null ? 3000 : state === 'waiting' ? 5000 : 15000);
     }
     poll();
     setInterval(() => {
