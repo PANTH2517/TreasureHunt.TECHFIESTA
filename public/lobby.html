@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070611">
+  <title>Mission Lobby | TECHFIESTA TREASURE HUNT</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="lobby-page">
+  <div class="paradox-stage" aria-hidden="true">
+    <span class="paradox-haze"></span>
+    <span class="paradox-gate"></span>
+    <span class="paradox-gate-core"></span>
+    <span class="paradox-orbit paradox-orbit-a"></span>
+    <span class="paradox-orbit paradox-orbit-b"></span>
+    <span class="paradox-sphere paradox-sphere-a"></span>
+    <span class="paradox-sphere paradox-sphere-b"></span>
+    <svg class="paradox-object paradox-cube" viewBox="0 0 100 100">
+      <path d="m50 6 39 22v44L50 94 11 72V28zM50 6v44m39-22L50 50 11 28m39 22v44" />
+      <path class="cube-inner" d="m50 30 18 10v20L50 70 32 60V40zM50 30v20m18-10L50 50 32 40" />
+    </svg>
+    <svg class="paradox-object paradox-shard" viewBox="0 0 100 100">
+      <path d="m50 7 34 21-8 43-34 22L17 69l4-42zM50 7l-8 43m42-22L42 50 17 27m25 23-8 43" />
+    </svg>
+    <span class="paradox-speck paradox-speck-a"></span>
+    <span class="paradox-speck paradox-speck-b"></span>
+    <span class="paradox-speck paradox-speck-c"></span>
+  </div>
+
+  <header class="lobby-bar">
+    <div class="lobby-bar-inner">
+      <a class="lobby-brand" href="/lobby" aria-label="TECHFIESTA Treasure Hunt mission lobby">
+        <span class="lobby-brand-mark" aria-hidden="true">T<span>F</span></span>
+        <span>TECHFIESTA <small>TREASURE HUNT</small></span>
+      </a>
+      <span class="lobby-phase"><i></i> MISSION LOBBY</span>
+    </div>
+  </header>
+
+  <main class="lobby-shell">
+    <section class="lobby-intro" aria-labelledby="lobby-title">
+      <p class="lobby-kicker">TECHFIESTA PRESENTS</p>
+      <h1 id="lobby-title">TREASURE <span>HUNT</span></h1>
+      <p class="lobby-tagline">Think beyond the obvious. Follow the clues. Find the treasure.</p>
+    </section>
+
+    <div class="lobby-layout">
+      <section class="portal-stage" aria-label="Dimensional portal entrance">
+        <div class="portal-backlight" aria-hidden="true"></div>
+        <div class="portal-orbit portal-orbit-one" aria-hidden="true"></div>
+        <div class="portal-orbit portal-orbit-two" aria-hidden="true"></div>
+        <div class="lobby-gateway" aria-hidden="true">
+          <span class="gateway-inner"></span>
+          <span class="gateway-core"></span>
+          <svg class="gateway-glyph" viewBox="0 0 220 270">
+            <defs>
+              <linearGradient id="lobbyStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#67e8f9"/>
+                <stop offset="52%" stop-color="#c4b5fd"/>
+                <stop offset="100%" stop-color="#22d3ee"/>
+              </linearGradient>
+              <linearGradient id="lobbyCube" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#c4b5fd" stop-opacity=".28"/>
+                <stop offset="100%" stop-color="#22d3ee" stop-opacity=".04"/>
+              </linearGradient>
+            </defs>
+            <path d="m110 12 77 45v150l-77 48-77-48V57z" fill="none" stroke="url(#lobbyStroke)" stroke-width="2"/>
+            <path d="M110 12v91m77-46-77 46L33 57m77 46v152" fill="none" stroke="url(#lobbyStroke)" stroke-width="1.5" opacity=".72"/>
+            <path d="m110 84 39 23v47l-39 24-39-24v-47z" fill="url(#lobbyCube)" stroke="url(#lobbyStroke)" stroke-width="1.5"/>
+            <path d="M110 84v47m39-24-39 24-39-24m39 24v47" fill="none" stroke="url(#lobbyStroke)" stroke-width="1.2"/>
+            <circle cx="110" cy="131" r="4" fill="#ecfeff"/>
+          </svg>
+        </div>
+        <span class="lobby-float sphere-one" aria-hidden="true"></span>
+        <span class="lobby-float sphere-two" aria-hidden="true"></span>
+        <svg class="lobby-cube" viewBox="0 0 100 100" aria-hidden="true">
+          <path d="m50 7 39 22v42L50 93 11 71V29zM50 7v44m39-22L50 51 11 29m39 22v42" />
+          <path class="cube-glint" d="m50 24 22 13v25L50 75 28 62V37zM50 24v26m22-13L50 50 28 37m22 13v25" />
+        </svg>
+        <span class="lobby-coordinate coordinate-one" aria-hidden="true">GATEWAY // 01</span>
+        <span class="lobby-coordinate coordinate-two" aria-hidden="true">VIOLET SECTOR</span>
+      </section>
+
+      <section class="lobby-identity" aria-labelledby="identity-title">
+        <div class="identity-heading">
+          <span class="identity-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 21 8v8l-9 5-9-5V8zM12 3v9m9-4-9 5-9-5m9 4v9" /></svg>
+          </span>
+          <div>
+            <p class="lobby-label">PARTICIPANT IDENTITY</p>
+            <h2 id="identity-title">Your team</h2>
+          </div>
+        </div>
+        <p class="team-name" id="team-name" aria-live="polite">Establishing secure link…</p>
+        <div class="identity-divider"></div>
+        <p class="lobby-label">MISSION STATUS</p>
+        <div class="mission-status" id="mission-status" role="status" aria-live="polite">
+          <span class="status-pulse" aria-hidden="true"></span>
+          <span id="status-title">Checking mission status</span>
+        </div>
+        <p class="status-detail" id="status-detail">Synchronising with the organisers’ mission control.</p>
+        <p class="lobby-error" id="lobby-error" role="alert" hidden></p>
+      </section>
+    </div>
+
+    <section class="lobby-briefing" aria-labelledby="briefing-title">
+      <div class="briefing-marker" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div>
+        <p class="lobby-label">MISSION BRIEFING</p>
+        <h2 id="briefing-title">The trail begins beyond the threshold.</h2>
+      </div>
+      <p class="briefing-copy">Step through when you’re ready. Your first clue will appear in the hunt once the organisers activate it.</p>
+    </section>
+
+    <button class="enter-hunt" id="enter-hunt" type="button" disabled>
+      <span class="enter-hunt-icon" aria-hidden="true">↗</span>
+      <span class="enter-hunt-label">ENTER TREASURE HUNT</span>
+      <span class="enter-hunt-arrow" aria-hidden="true">→</span>
+    </button>
+    <p class="lobby-footnote">Entering the hunt lobby does not start the clock.</p>
+  </main>
+
+  <script type="module">
+    import { api, $ } from '/api.js';
+
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let loaded = false;
+
+    function showState(state) {
+      const details = {
+        waiting: ['AWAITING ORGANISER ACTIVATION', 'Your team is ready. The hunt begins only when the organisers start it.'],
+        live: ['MISSION IN PROGRESS', 'The organisers have opened the trail. Enter the hunt to view your clue.'],
+        paused: ['MISSION PAUSED', 'The organisers have paused the hunt. You can enter and wait for it to resume.'],
+        ended: ['MISSION COMPLETE', 'The hunt has ended. Enter the hunt to view your current participant screen.'],
+      };
+      const [title, detail] = details[state] || ['MISSION STATUS UNAVAILABLE', 'The organisers’ mission state could not be identified.'];
+      $('status-title').textContent = title;
+      $('status-detail').textContent = detail;
+      $('mission-status').dataset.state = state;
+    }
+
+    async function refreshState() {
+      try {
+        const state = await api('/api/team/state');
+        $('team-name').textContent = state.name;
+        showState(state.state);
+        $('lobby-error').hidden = true;
+        $('enter-hunt').disabled = false;
+        loaded = true;
+        return true;
+      } catch (error) {
+        if (error.status === 401) {
+          location.href = '/';
+          return false;
+        }
+        $('lobby-error').textContent = error.message;
+        $('lobby-error').hidden = false;
+        $('status-title').textContent = 'MISSION LINK UNAVAILABLE';
+        $('status-detail').textContent = 'Reconnect to mission control before entering.';
+        return false;
+      }
+    }
+
+    $('enter-hunt').onclick = () => {
+      if (!loaded) return;
+      const button = $('enter-hunt');
+      button.disabled = true;
+      button.classList.add('loading');
+      button.querySelector('.enter-hunt-label').textContent = 'OPENING PORTAL…';
+      document.body.classList.add('entering-hunt');
+      setTimeout(() => location.assign('/play'), calm ? 0 : 420);
+    };
+
+    await refreshState();
+    setInterval(refreshState, 10000);
+  </script>
+</body>
+</html>

@@ -2,15 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#05070d">
-  <title>Treasure Hunt – Admin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05060b">
+  <title>TECHFIESTA | TREASURE HUNT Operations</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="admin-page">
   <header class="wide">
     <div class="inner">
-      <a class="title" href="/admin"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-linejoin="round"/></svg><span><span class="brand">TREASURE HUNT</span><small>ADMIN PANEL</small></span></a>
+      <a class="title" href="/admin"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#8b5cf6"/></linearGradient></defs><polygon points="24,4 44,38 4,38" fill="none" stroke="url(#pGrad)" stroke-width="2.5" stroke-linejoin="round"/><polygon points="24,14 35,33 13,33" fill="none" stroke="#8b5cf6" stroke-width="1.5" stroke-linejoin="round"/></svg><span><span class="brand">TECHFIESTA</span><small>TREASURE HUNT · OPERATIONS</small></span></a>
       <button class="small" id="logout">Log out</button>
     </div>
   </header>
@@ -58,6 +62,135 @@
       <div class="alert error" id="clock-error" hidden></div>
       <div class="alert success" id="clock-done-msg" hidden></div>
       <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. Teams see the time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
+
+      <div class="competition-dashboard" aria-labelledby="competition-title">
+        <div class="competition-heading">
+          <div>
+            <h2 id="competition-title">Treasure Hunt competition</h2>
+            <p class="muted">New competition controls are a UI preview only. They are not connected to the backend and do not save or change team data.</p>
+          </div>
+          <span class="competition-status">Backend integration required</span>
+        </div>
+
+        <div class="competition-grid">
+          <section class="competition-panel" aria-labelledby="main-round-title">
+            <div class="competition-panel-heading">
+              <h3 id="main-round-title">Main questions</h3>
+              <span class="competition-tag">Not connected</span>
+            </div>
+            <p class="muted">Configure the number of main questions and the timer applied to each question.</p>
+            <fieldset disabled>
+              <div class="competition-fields">
+                <div>
+                  <label for="competition-main-count">Main question count</label>
+                  <input id="competition-main-count" type="number" min="1" placeholder="Set by backend">
+                </div>
+                <div>
+                  <label for="competition-question-timer">Per-question timer (minutes)</label>
+                  <input id="competition-question-timer" type="number" min="1" step="1" placeholder="Set by backend">
+                </div>
+              </div>
+              <button class="light" type="button">Save main settings</button>
+            </fieldset>
+          </section>
+
+          <section class="competition-panel" aria-labelledby="final-config-title">
+            <div class="competition-panel-heading">
+              <h3 id="final-config-title">Common final question</h3>
+              <span class="competition-tag">Not connected</span>
+            </div>
+            <p class="muted">This question is intended to be shared by all finalists.</p>
+            <fieldset disabled>
+              <label for="competition-final-question">Final question</label>
+              <textarea id="competition-final-question" placeholder="Final question configuration requires backend support"></textarea>
+              <label for="competition-final-answer">Expected answer (admin only)</label>
+              <input id="competition-final-answer" type="text" placeholder="Not configured">
+              <button class="light" type="button">Save final question</button>
+            </fieldset>
+          </section>
+
+          <section class="competition-panel" aria-labelledby="final-status-title">
+            <div class="competition-panel-heading">
+              <h3 id="final-status-title">Final round</h3>
+              <span class="competition-state">Status unavailable</span>
+            </div>
+            <p class="muted">Final-round state will appear here when the backend exposes it.</p>
+            <button class="red" type="button" disabled>Close final round</button>
+          </section>
+
+          <section class="competition-panel competition-wide" aria-labelledby="team-progress-title">
+            <div class="competition-panel-heading">
+              <h3 id="team-progress-title">Live team progress</h3>
+              <span class="competition-tag">Not connected</span>
+            </div>
+            <div class="table-wrap">
+              <table class="competition-table">
+                <thead>
+                  <tr><th>Team</th><th>Main questions</th><th>Current question</th><th>Final question</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td class="competition-empty" colspan="5">Live progress is unavailable until backend support is added.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="competition-panel" aria-labelledby="qualified-title">
+            <div class="competition-panel-heading">
+              <h3 id="qualified-title">Top four qualified teams</h3>
+              <span class="competition-tag">Not connected</span>
+            </div>
+            <div class="table-wrap">
+              <table class="competition-table">
+                <thead><tr><th>Rank</th><th>Team</th><th>Elapsed time</th></tr></thead>
+                <tbody>
+                  <tr><td class="competition-empty" colspan="3">Qualified teams will appear here when available.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <fieldset disabled>
+              <label for="competition-disqualify">Disqualify a qualified team</label>
+              <select id="competition-disqualify"><option>Select a team</option></select>
+              <button class="red" type="button">Disqualify team</button>
+            </fieldset>
+          </section>
+
+          <section class="competition-panel" aria-labelledby="standby-title">
+            <div class="competition-panel-heading">
+              <h3 id="standby-title">Two standby teams</h3>
+              <span class="competition-tag">Not connected</span>
+            </div>
+            <div class="table-wrap">
+              <table class="competition-table">
+                <thead><tr><th>Standby rank</th><th>Team</th><th>Status</th></tr></thead>
+                <tbody>
+                  <tr><td class="competition-empty" colspan="3">Standby teams will appear here when available.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <fieldset disabled>
+              <label for="competition-promote">Promote a standby team</label>
+              <select id="competition-promote"><option>Select a standby team</option></select>
+              <button class="light" type="button">Promote to final round</button>
+            </fieldset>
+          </section>
+
+          <section class="competition-panel competition-wide" aria-labelledby="final-results-title">
+            <div class="competition-panel-heading">
+              <h3 id="final-results-title">Final results</h3>
+              <span class="competition-tag">Not connected</span>
+            </div>
+            <div class="table-wrap">
+              <table class="competition-table">
+                <thead><tr><th>Rank</th><th>Team</th><th>Final result</th><th>Total elapsed time</th></tr></thead>
+                <tbody>
+                  <tr><td class="competition-empty" colspan="4">Final results and elapsed times are unavailable until backend support is added.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
     </section>
 
     <section class="card" id="tab-bonus-settings">
