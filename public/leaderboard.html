@@ -19,12 +19,22 @@
       <h2>Results are not out yet</h2>
       <p class="muted">Check back after the hunt.</p>
     </div>
-    <div class="card" id="board" hidden>
-      <h2>Leaderboard</h2>
-      <p class="muted" id="mine" hidden></p>
+    <p class="alert success" id="mine" hidden></p>
+    <div class="card" id="final-board" hidden>
+      <h2>Final round · Top 4</h2>
+      <p class="muted">The top 4 teams from the main round played the final clue. Places are decided by who solved it fastest.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Rank</th><th>Team</th><th>Clues solved</th><th>Final time</th></tr></thead>
+          <thead><tr><th>Place</th><th>Team</th><th>Final time</th></tr></thead>
+          <tbody id="final-rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" id="board" hidden>
+      <h2>Main round</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Team</th><th>Clues solved</th><th>Time</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -34,11 +44,18 @@
   <script type="module">
     import { api, $, esc } from '/api.js';
 
-    const label = { qualified: 'Qualified', standby: 'Standby', disqualified: 'Disqualified' };
+    const label = { qualified: 'Top 4', standby: 'Standby', disqualified: 'Disqualified' };
     const clock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : '–');
 
+    const medal = ['🥇', '🥈', '🥉', '4'];
+    async function draw() {
     const data = await api('/api/leaderboard');
     $('not-yet').hidden = data.published;
+    const top = data.rows.filter((r) => Number.isFinite(r.place)).sort((a, b) => a.place - b.place);
+    $('final-board').hidden = !data.published || !data.finalStarted;
+    $('final-rows').innerHTML = top
+      .map((r) => `<tr class="${[r.place === 1 && Number.isFinite(r.finalTime) ? 'winner' : '', r.me ? 'me' : ''].join(' ').trim()}"><td>${Number.isFinite(r.finalTime) ? medal[r.place - 1] : '–'}</td><td>${esc(r.name)}${r.me ? ' <span class="tag">You</span>' : ''}</td><td><strong>${Number.isFinite(r.finalTime) ? clock(r.finalTime) : 'Not solved yet'}</strong></td></tr>`)
+      .join('');
     $('board').hidden = !data.published;
     if (data.loggedIn) {
       $('back').href = '/play';
@@ -47,7 +64,9 @@
     const mine = data.rows.find((r) => r.me);
     if (mine) {
       $('mine').hidden = false;
-      $('mine').textContent = `Your team is #${mine.rank} of ${data.rows.length}${label[mine.status] ? ` (${label[mine.status]})` : ''}. Your row is highlighted.`;
+      $('mine').textContent = Number.isFinite(mine.place) && Number.isFinite(mine.finalTime)
+        ? `Your team finished #${mine.place} in the final round.`
+        : `Your team is #${mine.rank} of ${data.rows.length} in the main round${label[mine.status] ? ` (${label[mine.status]})` : ''}. Your row is highlighted.`;
     }
     $('rows').innerHTML = data.rows
       .map((r) => {
@@ -55,7 +74,10 @@
         return `<tr class="${cls}"><td>${r.rank}</td><td>${esc(r.name)}${r.me ? ' <span class="tag">You</span>' : ''}${label[r.status] ? ` <span class="tag ${r.status === 'qualified' ? 'accepted' : r.status === 'disqualified' ? 'rejected' : 'pending'}">${label[r.status]}</span>` : ''}</td><td>${r.solved}</td><td><strong>${clock(r.time)}</strong></td></tr>`;
       })
       .join('');
-    document.querySelector('tr.me')?.scrollIntoView({ block: 'center' });
+    }
+    await draw();
+    document.querySelector('#rows tr.me')?.scrollIntoView({ block: 'center' });
+    setInterval(() => draw().catch(() => {}), 15000);
   </script>
 </body>
 </html>

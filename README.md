@@ -1,6 +1,9 @@
 # Treasure Hunt
 
-A mobile-first treasure hunt website for TECHFIESTA, with the dark **Paradox** theme. Teams log in with a code emailed to their leader and solve **15 timed main clues**. Teams that solve all 15 get one **common final question**. The four fastest to solve the final **qualify** and the next two are **standby**. Organisers decide the actual 1st–4th places later, in offline mini competitions.
+A mobile-first treasure hunt website for TECHFIESTA, with the dark **Paradox** theme. It runs in **two rounds**:
+
+1. **Main round**: every team solves **15 timed clues**. The **top 4** teams (most clues solved, then whoever got there first) go to the final round, and the next 2 are **standby**.
+2. **Final round**: the organisers start it, the top 4 get **one final clue** at the same moment, and whoever solves it fastest is **1st**, then 2nd, 3rd and 4th. The final round has its own leaderboard.
 
 Built to run on **free plans**: Render (website and server), MongoDB Atlas (database), Cloudinary (photos), and Brevo with a Gmail backup (login emails). Tested with **250 teams** on the live site.
 
@@ -30,15 +33,17 @@ Built to run on **free plans**: Render (website and server), MongoDB Atlas (data
 - 15 main clues in the team's own random order, each with its own **15-minute timer**. When it runs out, the team moves on to the next clue.
 - Typed answers are **checked straight away**. A wrong answer can be tried again, and the timer keeps running.
 - Photo clues need a **photo and the typed place name**.
-- Solve all 15 to unlock the **final question**, which is the same for every team.
-- A **Skip this clue** link, which warns that skipping means no final.
-- After results are published: the team's rank, finish time and **Qualified** or **Standby** status.
+- After the main round, the screen says whether the team is in the **top 4**, on **standby**, or out.
+- The top 4 get the **final clue** when the organisers start the final round.
+- A **Skip this clue** link (a skipped clue counts as not solved).
+- After results are published: the final place (1st–4th) for finalists, or the main-round rank for everyone else.
 
 **For organisers (admin page)**
-- Start, pause and resume the hunt, and **Close final round** to end it.
+- Start, pause and resume the hunt, then **Close main round → Start final round → Close final round**.
 - Choose which clues are **Main**, which one is the **Final**, and which are **Not used**, and set the expected answers.
-- Set the **time per clue** and the **hunt length**.
-- Live progress for every team, the **top four** and **two standby** teams, **Disqualify** (the next standby moves up) and **Reinstate**, with a decision log.
+- Set the **time per clue** and the **main round length**.
+- Live progress and ranking for every team, the **top 4** with their final times and places, the **2 standby** teams, **Disqualify** (the next standby moves up) and **Reinstate**, with a decision log.
+- A separate **Final round · Top 4** leaderboard in Results and on the public leaderboard page.
 - Look at each team's answers and photos.
 - Add teams, edit leaders, and **Show login code** for teams whose email doesn't arrive.
 
@@ -166,7 +171,7 @@ Then press **View Questions → Delete unused clues** once to remove the old clu
 - [ ] Change `ADMIN_PASSWORD` to a strong one that hasn't been shared in chats.
 - [ ] Add every team in **Team Management**, with the leader's real email.
 - [ ] In **View Questions**, check there are 15 **Main** clues and one **Final**, and that **every expected answer** matches what students call the place. Add other names with `|`.
-- [ ] In the **Hunt** tab, set **Time per clue** (default 15 minutes) and the **Hunt length**. The hunt length must be longer than 15 clues × the time per clue: 240 minutes or more for 15 minutes a clue. The page shows a red warning if it's too short.
+- [ ] In the **Hunt** tab, set **Time per clue** (default 15 minutes) and the **Main round length**. It should be at least 15 clues × the time per clue: 225 minutes or more for 15 minutes a clue. The page shows a red warning if it's too short.
 - [ ] Send yourself a test login code and check that it arrives, including in spam.
 - [ ] Run a [load test](#load-testing), then press **Restart hunt (testing)**.
 - [ ] Optional: switch Render to **Starter** ($7/month, charged by the day) for the event week. It never sleeps and has 5× the CPU.
@@ -176,14 +181,12 @@ Then press **View Questions → Delete unused clues** once to remove the old clu
 - [ ] Tell teams to check spam for the code. For any team without an email, use **Show login code**.
 - [ ] Check Admin shows **Not started** and no red warning, then press **Start hunt**.
 - [ ] Watch **Live team progress** in the Hunt tab.
+- [ ] When main-round time is up, press **Close main round** (it also closes by itself when the main round clock runs out).
+- [ ] Check the **Top 4** and **standby** teams, and look at their photos in **Teams**. If a team broke the rules, **Disqualify** it with a reason: the first standby team moves up.
+- [ ] Press **Start final round**. The top 4 get the final clue at the same moment.
+- [ ] When all 4 have solved it, or time is up, press **Close final round**. Teams then see "The game is over. Submissions are now closed."
+- [ ] Press **Publish results** so teams see their place, and open `/leaderboard` on the projector.
 - [ ] **Don't push code during the hunt.** A deploy restarts the server.
-
-### After
-- [ ] When the event is officially over, press **Close final round**. Teams then see "The game is over. Submissions are now closed."
-- [ ] Check the **Top four qualified teams** and **Two standby teams**, and look at their photos in **Teams**.
-- [ ] If a qualifier breaks the rules, **Disqualify** them with a reason. The first standby team moves up, and both steps are kept in the **Decision log**.
-- [ ] Press **Publish results** so teams see their rank and status.
-- [ ] Hold the 1st–4th place mini competitions offline.
 
 ---
 
@@ -193,14 +196,14 @@ Open `/admin` and log in with `ADMIN_PASSWORD`.
 
 | Tab | What you do there |
 |---|---|
-| **Hunt** | **Start / Pause / Resume** (one button), **Refresh all team screens**, **End hunt**, **Publish results**, **Restart hunt (testing)**, and the hunt length. Below that is the **competition panel**: warnings, time per clue, the final question and its answer, **Close final round**, live team progress, the top four and standby teams, **Disqualify**, **Reinstate**, and the decision log. |
+| **Hunt** | **Start / Pause / Resume** (one button), **Refresh all team screens**, **End hunt**, **Publish results**, **Restart hunt (testing)**, and the main round length. Below that is the **competition panel**: warnings, time per clue, the final clue and its answer, the round buttons (**Close main round**, **Start final round**, **Close final round**), live ranking, the top 4 with final times and places, standby teams, **Disqualify**, **Reinstate**, and the decision log. |
 | **Add Question** | Clue text, an optional picture, the **expected answer** (only admins see it), the answer type (**Typed answer** or **Photo + place name**), and **Use in hunt**: Main, Final or Not used. Marking a clue as Final makes the old final "Not used". |
 | **View Questions** | Every clue with its **Use in hunt** tag, a filter, search, Edit and Delete, and **Delete unused clues**. The line at the top shows how many are Main and whether the final is set. |
 | **Teams** | Each team's answers: correct, time ran out, or skipped, how many tries it took, and any photos. |
-| **Results** | Rank, clues solved, clues missed, final time and status for every team. |
+| **Results** | Two tables: **Final round · Top 4** (place, final time) and **Main round** (rank, clues solved, missed, time, status). |
 | **Team Management** | Add teams, **Edit leader**, **Show login code**, delete teams. |
 
-**End hunt** and **Close final round** do the same thing: both stop all answers.
+**End hunt** and **Close final round** do the same thing: both stop all answers. Use **Close main round** to end only the main round.
 
 **Restart hunt (testing)** wipes all answers, disqualifications and the decision log, and resets the hunt to **Not started**. Use it only before the event.
 
@@ -214,8 +217,8 @@ Open `/admin` and log in with `ADMIN_PASSWORD`.
 - A **correct** answer moves the team to the next clue straight away.
 - A **wrong** answer says "Not the right answer. Try again", and the team stays on the same clue with the timer still running.
 - If the timer runs out, the clue is recorded as **Time ran out** and the team gets the next clue.
-- **Skip this clue** moves on at once.
-- A team that skips a clue or runs out of time on one can still play the rest, but **can't take the final**.
+- **Skip this clue** moves on at once. Skipped and timed-out clues simply count as not solved.
+- The main round ends when you press **Close main round**, or by itself when the **main round length** runs out. Clues a team hadn't reached by then count as not solved.
 
 ### Checking answers
 The server compares the typed answer with the clue's expected answer:
@@ -228,21 +231,31 @@ For **photo clues**, the team needs a photo and the typed place name. The typed 
 
 Expected answers are never sent to team phones.
 
-### Final question
-- Teams that solve **all 15** main clues get the **same final question**. It has no per-clue timer.
-- A wrong answer can be tried again until the final round closes.
-- The server records the team's **finish time**: the time from the hunt start to solving the final, not counting time the hunt was paused.
+### Main round ranking (who goes to the final)
+- Teams are ranked by **clues solved**, most first.
+- Teams with the same number solved are ranked by **who reached it first**: the main-round clock time of their last correct answer. Paused time doesn't count.
+- Places 1–4 are the **Top 4** and go to the final round. Places 5–6 are **Standby**. A team needs at least 1 solved clue to qualify.
+- While the main round runs, this ranking changes live. When you close the main round, it stops changing.
+- **Disqualify** needs a reason. The team drops to the bottom and the first standby team moves into the top 4. Both steps go into the decision log. **Reinstate** puts the team back in its place.
 
-### Ranking
-- Teams that solved the final are ranked by **finish time**, fastest first.
-- Places 1–4 are **Qualified** and places 5–6 are **Standby**. The rest are listed by clues solved.
-- **Disqualify** needs a reason. The team drops to the bottom and the first standby team moves into the top four. Both steps go into the decision log. **Reinstate** puts the team back in its place.
-- If a disqualification leaves the standby list short, the next team that solved the final becomes standby.
+### Final round
+- Press **Start final round** after closing the main round. The top 4 get the **same final clue at the same moment**. Every other team's screen says the final is being played by the top 4.
+- The final has no per-clue timer. A wrong answer can be tried again until you close the final round.
+- Each finalist's **final time** is counted from when you pressed Start final round until they solved it, not counting paused time.
+- **Places 1st–4th** go by final time, fastest first. Finalists who haven't solved it are placed after those who have, in main-round order.
+- If you disqualify a finalist during the final, the first standby team moves up and gets the final clue straight away, but its time still counts from the start of the final.
+- **Close final round** ends the hunt: every answer is refused with "The game is over. Submissions are now closed." Admin keeps working.
 
-### Hunt clock and closing
-- **Pause** freezes every clue timer and the hunt clock. **Resume** carries on with the same time left.
-- The **hunt length** is the overall limit. When it runs out, or when you press **Close final round**, the hunt ends and every answer is refused with "The game is over. Submissions are now closed." Admin keeps working.
-- Anything a team typed but didn't send when the hunt ended is kept as **Unsent when the hunt ended**. It is never counted as correct.
+### Leaderboards
+After **Publish results**, `/leaderboard` shows two tables and refreshes itself every 15 seconds, so it can stay on a projector:
+- **Final round · Top 4**: place, team and final time (appears once the final round has started);
+- **Main round**: every team's rank, clues solved, time and Top 4 / Standby tag.
+
+Finalists see their final place and final time on their phone. Everyone else sees their main-round rank.
+
+### Pause and unsent answers
+- **Pause** freezes every clue timer, the main round clock and the final round time. **Resume** carries on with the same time left.
+- Anything a team typed but didn't send when a round closed is kept as **Unsent when the hunt ended**. It is never counted as correct.
 
 ### Login codes
 - Each team gets **one code that works for 24 hours**. Only the first **Send login code** sends an email. After that, the page says the code was already emailed, and the team uses the same code again, even after logging out or on another phone. For 250 teams that is about 250 emails.
@@ -255,10 +268,11 @@ Expected answers are never sent to team phones.
 It checks for changes every 15 seconds (every 5 while waiting for the start), and retries every 3 seconds if the server can't be reached. The countdowns on the phone are only a display: the server's clock decides.
 
 ### Not built (organiser decisions)
-- **Ties**: two teams with exactly the same finish time (to the second) are ordered by who solved more, then who answered last earlier.
-- When **both standby teams are used up**, the next team that solved the final becomes standby automatically. There is no "leave the slot empty" option.
+- **Ties**: teams with the same clues solved and the same time to the second are ordered by team name. Two finalists with the same final time to the second are ordered by main-round rank.
+- When **both standby teams are used up**, the next team in the main-round ranking becomes standby automatically. There is no "leave the slot empty" option.
 - Photos accept any image type up to 10 MB, and are kept in Cloudinary until you delete them there.
 - Bonus clues are switched off and points don't count.
+
 ---
 
 ## Load testing
@@ -339,7 +353,7 @@ A new `JWT_SECRET` logs every team out once. That's fine before the event.
 | Bot test: `Executable doesn't exist ... chrome.exe` | Run `npx playwright install chromium` once in your own terminal. |
 | Any answer is accepted for a clue | That clue has no expected answer. Add one in **View Questions → Edit**. |
 | Teams say a right answer is refused | Add the name they use to the expected answer, separated with `\|`, like `OAT \| amphitheatre`. |
-| No final question after 15 clues | No clue is marked **Final**, or the team skipped or ran out of time on a clue. Check the red warning in the Hunt tab and the team in **Teams**. |
+| Top 4 teams don't see the final clue | The final round only starts when you press **Close main round** and then **Start final round**. Also check that one clue is marked **Final** (red warning in the Hunt tab). |
 | Local: `DBPathInUse` | An old copy of the server is still running. Close it, or end the `mongod` and `node` processes. |
 
 ---

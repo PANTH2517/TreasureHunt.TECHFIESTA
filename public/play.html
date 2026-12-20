@@ -26,7 +26,7 @@
       <span class="clock-label">RESULTS ARE OUT</span>
       <div class="result-rank"><span>Your rank</span><b id="result-rank">–</b><small id="result-teams"></small></div>
       <div class="result-stats">
-        <div class="stat">Finish time<b id="result-score">–</b></div>
+        <div class="stat" id="result-time-label">Main round time<b id="result-score">–</b></div>
         <div class="stat">Clues solved<b id="result-solved">0</b></div>
       </div>
       <button type="button" id="board-btn">View full leaderboard</button>
@@ -99,7 +99,7 @@
 
     <section class="card final-round" id="final-round" hidden aria-labelledby="final-title">
       <div class="final-round-heading">
-        <span class="final-round-kicker">COMMON FINAL QUESTION</span>
+        <span class="final-round-kicker">TOP 4 FINAL ROUND</span>
         <h2 id="final-title">Final Round</h2>
         <p class="muted" id="final-round-status" aria-live="polite"></p>
       </div>
@@ -336,10 +336,13 @@
       tickClock();
       $('result').hidden = !s.result;
       if (s.result) {
-        $('result-rank').textContent = `#${s.result.rank}`;
-        const label = { qualified: ' · Qualified for the finals', standby: ' · Standby', disqualified: ' · Disqualified' }[s.result.status] || '';
-        $('result-teams').textContent = `out of ${s.result.teams} teams${label}`;
-        $('result-score').textContent = Number.isFinite(s.result.time) ? time(s.result.time) : '–';
+        const place = Number.isFinite(s.result.place);
+        $('result-rank').textContent = place ? `#${s.result.place}` : `#${s.result.rank}`;
+        const label = { qualified: ' · Qualified for the final', standby: ' · Standby', disqualified: ' · Disqualified' }[s.result.status] || '';
+        $('result-teams').textContent = place ? 'in the final round (top 4)' : `in the main round, out of ${s.result.teams} teams${label}`;
+        $('result-time-label').firstChild.textContent = place ? 'Final round time' : 'Main round time';
+        const shownTime = place ? s.result.finalTime : s.result.time;
+        $('result-score').textContent = Number.isFinite(shownTime) ? time(shownTime) : '–';
         $('result-solved').textContent = s.result.solved;
       }
       $('auto-text').hidden = !s.autoSent;
@@ -427,10 +430,10 @@
       $('skip').hidden = isFinal;
       $('q-badge').textContent = q.final ? '★' : q.number == null ? '' : `#${q.number}`;
       $('clue-head').classList.toggle('bonus', q.bonus);
-      let title = q.final ? 'FINAL ROUND · COMMON FINAL QUESTION' : 'MAIN HUNT';
+      let title = q.final ? 'FINAL ROUND · TOP 4' : 'MAIN HUNT';
       if (q.number != null) title = `MAIN HUNT · QUESTION ${q.number}${Number.isFinite(s.total) ? ` OF ${s.total}` : ''}`;
       if (q.id === questionId) return;
-      if (q.final) banner('FINAL ROUND UNLOCKED', 'milestone');
+      if (q.final) banner('THE FINAL ROUND HAS BEGUN', 'milestone');
       const first = questionId === null;
       questionId = q.id;
       if (!first) transitionQuestion();
@@ -520,7 +523,9 @@
       $('final-round').classList.toggle('closed', closed);
       $('final-round-status').textContent = closed
         ? 'FINAL ROUND CLOSED'
-        : complete
+        : finalRound && finalRound.title
+          ? finalRound.title
+          : complete
           ? 'FINAL ROUND COMPLETE'
           : submitted
             ? 'SUBMISSION RECEIVED'

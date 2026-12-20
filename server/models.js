@@ -19,6 +19,7 @@ const Team = mongoose.model(
     wrongTries: { type: Number, default: 0 },
     finalAt: Date,
     finalSeconds: Number,
+    mainSeconds: Number,
     disqualified: { type: Boolean, default: false },
     dqReason: String,
     dqAt: Date,
@@ -83,6 +84,8 @@ const Settings = mongoose.model(
     audit: [{ at: Date, action: String, team: String, reason: String, _id: false }],
     clockStart: Date,
     endedAt: Date,
+    mainClosedAt: Date,
+    finalStartedAt: Date,
   })
 );
 

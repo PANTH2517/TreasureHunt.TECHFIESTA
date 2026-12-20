@@ -10,6 +10,8 @@ const {
   saveImage,
   getSettings,
   clockOf,
+  finalClockOf,
+  phaseOf,
   saveAutoAnswers,
   getQuestions,
   isCorrect,
@@ -64,22 +66,26 @@ async function trail(team, settings) {
     team.order = [...kept, ...fresh];
     change.order = team.order;
   }
-  const running = settings.state === 'live' && !waiting(settings);
+  const phase = phaseOf(settings);
+  const running = settings.state === 'live' && (phase === 'main' || phase === 'final');
   const limit = (settings.questionMinutes || 15) * 60000;
-  let nextId = team.order.find((id) => !team.answered.has(id));
-  if (running && nextId && team.current === nextId && team.shownAt && Date.now() > new Date(team.shownAt).getTime() + limit) {
+  let nextId = phase === 'main' || phase === 'waiting' ? team.order.find((id) => !team.answered.has(id)) : null;
+  if (running && phase === 'main' && nextId && team.current === nextId && team.shownAt && Date.now() > new Date(team.shownAt).getTime() + limit) {
     await closeClue(team, nextId, 'timedout');
     nextId = team.order.find((id) => !team.answered.has(id));
   }
+  if (phase !== 'main' && phase !== 'waiting') nextId = null;
   const solved = team.order.filter((id) => team.results.get(id) === 'accepted').length;
   const missed = team.order.filter((id) => ['timedout', 'skipped'].includes(team.results.get(id))).length;
   const done = team.order.filter((id) => team.answered.has(id)).length;
   const mainDone = team.order.length > 0 && !nextId;
-  const eligible = mainDone && solved === team.order.length;
   const finalId = final ? String(final._id) : null;
   const finalDone = Boolean(finalId && team.results.get(finalId) === 'accepted') || Number.isFinite(team.finalSeconds);
+  let mine = null;
+  if (mainDone && phase !== 'waiting') mine = (await leaderboard()).find((r) => String(r.id) === String(team._id)) || null;
+  const qualified = Boolean(mine && mine.status === 'qualified');
   let next = nextId ? byId.get(nextId) : null;
-  const isFinal = !next && eligible && Boolean(final) && !finalDone;
+  const isFinal = phase === 'final' && qualified && Boolean(final) && !finalDone;
   if (isFinal) next = final;
   const currentId = next ? String(next._id) : null;
   if (running && next && team.current !== currentId) {
@@ -92,7 +98,7 @@ async function trail(team, settings) {
   const now = settings.state === 'paused' && settings.pausedAt ? new Date(settings.pausedAt).getTime() : Date.now();
   const timed = next && !isFinal && team.current === currentId && team.shownAt;
   const secondsLeft = timed ? Math.max(0, Math.round((new Date(team.shownAt).getTime() + limit - now) / 1000)) : null;
-  return { total: team.order.length, done, solved, missed, next, isFinal, secondsLeft, durationSeconds: limit / 1000, mainDone, eligible, finalDone, hasFinal: Boolean(final) };
+  return { total: team.order.length, done, solved, missed, next, isFinal, secondsLeft, durationSeconds: limit / 1000, mainDone, finalDone, hasFinal: Boolean(final), phase, mine };
 }
 
 function hms(seconds) {
@@ -102,15 +108,26 @@ function hms(seconds) {
 }
 
 function finalRoundOf(t, team, settings) {
-  if (!t.mainDone || t.isFinal) return null;
-  const closed = settings.state === 'ended';
+  if (!t.mainDone || t.isFinal || t.phase === 'waiting') return null;
+  const closed = t.phase === 'over';
+  const m = t.mine;
+  const solvedText = `Your team solved ${t.solved} of ${t.total} clues${m ? ` and is #${m.rank} in the main round` : ''}.`;
+  if (m && m.status === 'disqualified') return { status: 'not-qualified', title: 'DISQUALIFIED', closed, message: 'Your team has been disqualified by the organisers.' };
   if (t.finalDone) {
-    return { status: 'complete', completed: true, closed, message: `You solved the final question in ${hms(team.finalSeconds || 0)} from the start of the hunt. Results are shown when the organisers publish them.` };
+    return { status: 'complete', title: 'FINAL ROUND COMPLETE', completed: true, closed, message: `You solved the final question in ${hms(team.finalSeconds || 0)}. The final places are announced when the organisers publish the results.` };
   }
-  if (!t.eligible) {
-    return { status: 'not-qualified', closed, message: `Your team missed ${t.missed} ${t.missed === 1 ? 'clue' : 'clues'}, so you cannot take the final question. Thank you for playing!` };
+  if (t.phase === 'main') {
+    const now = m && m.status === 'qualified' ? ' Right now your team is in the top 4.' : m && m.status === 'standby' ? ' Right now your team is on standby (places 5–6).' : '';
+    return { status: 'main-done', title: 'MAIN ROUND COMPLETE', closed, message: `${solvedText}${now} The top 4 teams when the main round closes play the final round. Keep this page open.` };
   }
-  return { status: 'open', closed, message: 'All clues solved! The final question will appear here as soon as the organisers set it.' };
+  if (m && m.status === 'qualified') {
+    if (t.phase === 'break') return { status: 'qualified', title: 'QUALIFIED FOR THE FINAL', closed, message: `${solvedText} Your team is in the top 4 and plays the final round! Keep this page open: the final clue appears here when the organisers start the final round.` };
+    return { status: 'qualified', title: 'FINAL ROUND', closed, message: closed ? 'The final round is over.' : 'The final clue is not set yet. Please wait.' };
+  }
+  if (m && m.status === 'standby') {
+    return { status: 'standby', title: 'STANDBY', closed, message: `${solvedText} Your team is on standby. If a top-4 team is disqualified, your team moves up and gets the final clue here. Keep this page open.` };
+  }
+  return { status: 'not-qualified', title: 'MAIN ROUND OVER', closed, message: `${solvedText} Only the top 4 teams play the final round.${t.phase === 'final' ? ' The final round is being played now.' : ''} Thank you for playing!` };
 }
 
 const RESEND_SECONDS = 60;
@@ -194,7 +211,7 @@ router.get('/state', async (req, res) => {
   if (settings.published) {
     const rows = await leaderboard();
     const mine = rows.find((r) => String(r.id) === String(req.team._id));
-    if (mine) result = { rank: mine.rank, score: mine.score, solved: mine.solved, time: mine.time, status: mine.status, teams: rows.length };
+    if (mine) result = { rank: mine.rank, score: mine.score, solved: mine.solved, time: mine.time, finalTime: mine.finalTime, place: settings.finalStartedAt ? mine.place : null, status: mine.status, teams: rows.length };
   }
   res.json({
     name: req.team.name,
@@ -257,6 +274,7 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   const team = req.team;
   const t = await trail(team, settings);
   const q = t.next;
+  if (!q && (t.phase === 'break' || t.phase === 'final') && !t.isFinal) throw fail(409, t.phase === 'break' ? 'The main round is closed.' : 'Only the top 4 teams can answer the final question.');
   if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Here comes the current one.');
   if (!t.isFinal && t.secondsLeft === 0) throw fail(409, "Time's up for this clue. Here comes the next one.");
   const qid = String(q._id);
@@ -285,9 +303,10 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   }
   const clear = { wrongTries: 0, $unset: { draftQuestion: '', draftAt: '' }, $set: { draftText: '', draftPhoto: '' } };
   if (!t.isFinal && t.done + 1 >= t.total) clear.$set.finishedAt = new Date();
+  if (!t.isFinal) clear.$set.mainSeconds = clockOf(settings).elapsed;
   if (t.isFinal) {
     clear.$set.finalAt = new Date();
-    clear.$set.finalSeconds = clockOf(settings).elapsed;
+    clear.$set.finalSeconds = finalClockOf(settings) || 0;
     team.finalSeconds = clear.$set.finalSeconds;
   }
   Object.assign(team, { draftQuestion: null, draftText: '', draftPhoto: '', wrongTries: 0 });
@@ -298,7 +317,7 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
 
 router.post('/skip', async (req, res) => {
   const settings = await getSettings();
-  if (settings.state !== 'live' || waiting(settings)) throw fail(409, 'You can only skip while the hunt is running.');
+  if (settings.state !== 'live' || phaseOf(settings) !== 'main') throw fail(409, 'You can only skip while the main round is running.');
   const team = req.team;
   const t = await trail(team, settings);
   if (!t.next || t.isFinal || String(t.next._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Here comes the current one.');

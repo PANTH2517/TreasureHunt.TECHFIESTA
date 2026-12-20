@@ -45,7 +45,7 @@
       </div>
       <p class="muted">Pause stops teams from sending answers and freezes the clue timers and the hunt clock. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
 
-      <h3 style="margin-top: 22px">Hunt clock</h3>
+      <h3 style="margin-top: 22px">Main round clock</h3>
       <div class="stats">
         <div class="stat">Clock<b id="clock-state">–</b></div>
         <div class="stat">Time done<b id="clock-done">–</b></div>
@@ -54,20 +54,20 @@
       </div>
       <form class="row" id="clock-form" style="align-items: flex-end">
         <div style="flex: 1; min-width: 180px">
-          <label for="hunt-minutes">Hunt length (minutes)</label>
+          <label for="hunt-minutes">Main round length (minutes)</label>
           <input id="hunt-minutes" type="number" min="1" max="1440" step="1" required>
         </div>
         <button class="light">Save length</button>
       </form>
       <div class="alert error" id="clock-error" hidden></div>
       <div class="alert success" id="clock-done-msg" hidden></div>
-      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. This is the overall limit for the whole hunt, including the final: make it longer than the number of main clues × the time per clue. When it runs out the hunt ends by itself and the final round closes. You can change the length while the hunt is running.</p>
+      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. This is the time limit for the main round: make it at least the number of main clues × the time per clue. When it runs out, the main round closes by itself (you can also close it early below). You can change the length while the hunt is running.</p>
 
       <div class="competition-dashboard" aria-labelledby="competition-title">
         <div class="competition-heading">
           <div>
             <h2 id="competition-title">Treasure Hunt competition</h2>
-            <p class="muted">Every team plays the same main clues in its own random order, with a time limit per clue. Typed answers are checked automatically. Teams that solve every main clue get the common final question. The fastest 4 to solve the final qualify, and the next 2 are standby.</p>
+            <p class="muted">Main round: every team plays the same main clues in its own random order, with a time limit per clue, and typed answers are checked automatically. Teams are ranked by clues solved, then by who got there first. The top 4 go to the final round and the next 2 are standby. Final round: you start it, the top 4 get the final clue at the same moment, and whoever solves it fastest is 1st, then 2nd, 3rd and 4th.</p>
           </div>
           <span class="competition-status" id="c-round">–</span>
         </div>
@@ -98,7 +98,7 @@
 
           <section class="competition-panel" aria-labelledby="final-config-title">
             <div class="competition-panel-heading">
-              <h3 id="final-config-title">Common final question</h3>
+              <h3 id="final-config-title">Final clue (top 4 only)</h3>
               <span class="competition-tag" id="c-final-tag">–</span>
             </div>
             <p class="muted">Change it in <strong>View Questions</strong> (Use in hunt: Final). Only one clue can be the final.</p>
@@ -110,11 +110,15 @@
 
           <section class="competition-panel" aria-labelledby="final-status-title">
             <div class="competition-panel-heading">
-              <h3 id="final-status-title">Final round</h3>
+              <h3 id="final-status-title">Rounds</h3>
               <span class="competition-state" id="c-state">–</span>
             </div>
-            <p class="muted">Closing the final round ends the hunt. Teams then see "The game is over. Submissions are now closed." The admin pages keep working.</p>
-            <button class="red" type="button" id="c-close">Close final round</button>
+            <p class="muted">1. <strong>Close main round</strong> when time is up (it also closes by itself when the main round clock runs out). 2. Check the top 4 and disqualify if needed. 3. <strong>Start final round</strong>: the top 4 get the final clue at the same moment. 4. <strong>Close final round</strong> to end the hunt.</p>
+            <div class="row">
+              <button class="red" type="button" id="c-close-main">Close main round</button>
+              <button class="green" type="button" id="c-start-final">Start final round</button>
+              <button class="red" type="button" id="c-close">Close final round</button>
+            </div>
           </section>
 
           <section class="competition-panel competition-wide" aria-labelledby="team-progress-title">
@@ -125,7 +129,7 @@
             <div class="table-wrap">
               <table class="competition-table">
                 <thead>
-                  <tr><th>Team</th><th>Main questions</th><th>Current question</th><th>Final question</th><th>Status</th></tr>
+                  <tr><th>Rank</th><th>Team</th><th>Main solved</th><th>Current clue</th><th>Main time</th><th>Status</th></tr>
                 </thead>
                 <tbody id="c-progress"></tbody>
               </table>
@@ -134,11 +138,11 @@
 
           <section class="competition-panel" aria-labelledby="qualified-title">
             <div class="competition-panel-heading">
-              <h3 id="qualified-title">Top four qualified teams</h3>
+              <h3 id="qualified-title">Top 4 · final round</h3>
             </div>
             <div class="table-wrap">
               <table class="competition-table">
-                <thead><tr><th>Rank</th><th>Team</th><th>Elapsed time</th></tr></thead>
+                <thead><tr><th>Place</th><th>Team</th><th>Main</th><th>Final time</th></tr></thead>
                 <tbody id="c-qualified"></tbody>
               </table>
             </div>
@@ -146,7 +150,7 @@
               <label for="competition-disqualify">Disqualify a qualified team</label>
               <select id="competition-disqualify" required></select>
               <label for="c-dq-reason">Reason (saved in the decision log)</label>
-              <input id="c-dq-reason" maxlength="200" placeholder="e.g. Used outside help on the final" required>
+              <input id="c-dq-reason" maxlength="200" placeholder="e.g. Used outside help" required>
               <button class="red">Disqualify team</button>
             </form>
           </section>
@@ -157,11 +161,11 @@
             </div>
             <div class="table-wrap">
               <table class="competition-table">
-                <thead><tr><th>Standby rank</th><th>Team</th><th>Elapsed time</th></tr></thead>
+                <thead><tr><th>Main rank</th><th>Team</th><th>Main</th></tr></thead>
                 <tbody id="c-standby"></tbody>
               </table>
             </div>
-            <p class="muted">When a qualified team is disqualified, the first standby team moves up automatically, in ranking order.</p>
+            <p class="muted">When a top-4 team is disqualified, the first standby team moves up automatically. If the final round is already running, it gets the final clue straight away.</p>
             <form id="c-reinstate-form">
               <label for="competition-promote">Undo a disqualification</label>
               <select id="competition-promote" required></select>
@@ -288,12 +292,20 @@
 
     <section class="card" id="tab-results" hidden>
       <div class="row between">
-        <h2>Leaderboard</h2>
+        <h2>Final round · Top 4</h2>
         <button class="small light" id="results-refresh">Refresh</button>
       </div>
+      <p class="muted" id="final-results-note"></p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Rank</th><th>Team</th><th>Main solved</th><th>Missed</th><th>Final time</th><th>Status</th></tr></thead>
+          <thead><tr><th>Place</th><th>Team</th><th>Final time</th><th>Main rank</th></tr></thead>
+          <tbody id="final-results"></tbody>
+        </table>
+      </div>
+      <h2 style="margin-top: 22px">Main round</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Team</th><th>Main solved</th><th>Missed</th><th>Main time</th><th>Status</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
       </div>
@@ -449,52 +461,61 @@
       return Number.isFinite(seconds) ? hms(seconds) : '–';
     }
 
-    const statusText = { qualified: 'Qualified', standby: 'Standby', finished: 'Finished final', disqualified: 'Disqualified' };
+    const statusText = { qualified: 'Top 4', standby: 'Standby', disqualified: 'Disqualified' };
+    const phaseText = { waiting: 'Not started', main: 'Main round running', break: 'Main round closed', final: 'Final round running', over: 'Hunt over' };
+
+    function finalTable(rows, phase) {
+      const top = rows.filter((r) => r.status === 'qualified').sort((a, b) => (a.place || 9) - (b.place || 9) || a.rank - b.rank);
+      const started = phase === 'final' || phase === 'over';
+      return top.map((r) => ({ ...r, shownPlace: started && Number.isFinite(r.finalTime) ? r.place : null, started }));
+    }
 
     async function loadCompetition() {
       const [s, c] = await Promise.all([api('/api/admin/status'), api('/api/admin/competition')]);
+      const phase = c.phase;
       const warn = [];
       if (!s.mainCount) warn.push('No main clues are set. Mark clues as "Main" in View Questions.');
-      if (!s.final) warn.push('No final question is set. Mark one clue as "Final" in View Questions.');
+      if (!s.final) warn.push('No final clue is set. Mark one clue as "Final" in View Questions.');
       if (s.missingAnswers) warn.push(`${s.missingAnswers} main/final ${s.missingAnswers === 1 ? 'clue has' : 'clues have'} no expected answer, so any typed answer is accepted for ${s.missingAnswers === 1 ? 'it' : 'them'}. Add answers in View Questions.`);
-      if (s.huntMinutes < s.mainCount * s.questionMinutes) warn.push(`The hunt length (${s.huntMinutes} min) is shorter than ${s.mainCount} clues × ${s.questionMinutes} min. Teams may run out of hunt time before reaching the final.`);
+      if (s.huntMinutes < s.mainCount * s.questionMinutes) warn.push(`The main round length (${s.huntMinutes} min) is shorter than ${s.mainCount} clues × ${s.questionMinutes} min, so teams may not reach every clue.`);
       setAlert('c-warn', warn.join(' '));
-      $('c-round').textContent = c.closed ? 'Final round closed' : s.state === 'live' && !s.clock.started ? 'Not started' : s.state === 'paused' ? 'Paused' : 'Running';
+      const finalClock = Number.isFinite(c.finalSeconds) && phase === 'final' ? ` · ${hms(c.finalSeconds)}` : '';
+      $('c-round').textContent = (s.state === 'paused' ? 'Paused · ' : '') + phaseText[phase] + finalClock;
       $('c-main-tag').textContent = `${s.mainCount} clues`;
       $('competition-main-count').value = s.mainCount;
       if (document.activeElement !== $('competition-question-timer')) $('competition-question-timer').value = s.questionMinutes;
       $('c-final-tag').textContent = s.final ? 'Set' : 'Not set';
       $('competition-final-question').value = s.final ? s.final.text : '';
       $('competition-final-answer').value = s.final ? s.final.answer || '(no expected answer – any answer is accepted)' : '';
-      $('c-state').textContent = c.closed ? 'Closed' : 'Open';
-      $('c-close').disabled = c.closed;
+      $('c-state').textContent = phaseText[phase];
+      $('c-close-main').disabled = phase !== 'main';
+      $('c-start-final').disabled = phase !== 'break' || s.state !== 'live';
+      $('c-close').disabled = phase === 'over';
       const rows = c.rows;
-      $('c-progress-tag').textContent = `${rows.filter((r) => r.finalDone).length} of ${rows.length} solved the final`;
+      $('c-progress-tag').textContent = `${rows.filter((r) => r.solved + r.missed >= s.mainCount && s.mainCount > 0).length} of ${rows.length} finished all clues`;
       $('c-progress').innerHTML =
         rows
           .map((r) => {
             const done = r.solved + r.missed;
-            const mainDone = s.mainCount > 0 && done >= s.mainCount;
-            const finalText = r.finalDone ? `Solved in ${timeText(r.time)}` : !mainDone ? '–' : r.missed ? 'Not eligible' : 'Working on it';
-            const current = mainDone ? '–' : `${done + 1} of ${s.mainCount}`;
-            const status = r.disqualified ? `<span class="tag rejected">Disqualified</span>` : r.status ? `<span class="tag ${r.status === 'qualified' ? 'accepted' : 'pending'}">${statusText[r.status]}</span>` : r.missed ? `<span class="tag">${r.missed} missed</span>` : '';
-            return `<tr><td>${esc(r.name)}</td><td>${r.solved} of ${s.mainCount}</td><td>${current}</td><td>${finalText}</td><td>${status}</td></tr>`;
+            const current = phase !== 'main' || done >= s.mainCount ? '–' : `${done + 1} of ${s.mainCount}`;
+            const status = r.status ? `<span class="tag ${r.status === 'qualified' ? 'accepted' : r.status === 'disqualified' ? 'rejected' : 'pending'}">${statusText[r.status]}</span>` : '';
+            return `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.solved} of ${s.mainCount}${r.missed ? ` <span class="muted">(${r.missed} missed)</span>` : ''}</td><td>${current}</td><td>${timeText(r.time)}</td><td>${status}</td></tr>`;
           })
-          .join('') || '<tr><td class="competition-empty" colspan="5">No teams yet.</td></tr>';
-      const qualified = rows.filter((r) => r.status === 'qualified');
+          .join('') || '<tr><td class="competition-empty" colspan="6">No teams yet.</td></tr>';
+      const top = finalTable(rows, phase);
       const standby = rows.filter((r) => r.status === 'standby');
       $('c-qualified').innerHTML =
-        qualified.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${timeText(r.time)}</td></tr>`).join('') ||
-        '<tr><td class="competition-empty" colspan="3">No team has solved the final yet.</td></tr>';
+        top.map((r) => `<tr class="${r.shownPlace === 1 ? 'winner' : ''}"><td>${r.shownPlace ? ['🥇', '🥈', '🥉', '4th'][r.shownPlace - 1] : '–'}</td><td>${esc(r.name)}</td><td>#${r.rank} · ${r.solved} solved</td><td>${r.started ? (Number.isFinite(r.finalTime) ? hms(r.finalTime) : 'Playing') : '–'}</td></tr>`).join('') ||
+        '<tr><td class="competition-empty" colspan="4">No team has solved a main clue yet.</td></tr>';
       $('c-standby').innerHTML =
-        standby.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${timeText(r.time)}</td></tr>`).join('') ||
+        standby.map((r) => `<tr><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.solved} solved · ${timeText(r.time)}</td></tr>`).join('') ||
         '<tr><td class="competition-empty" colspan="3">No standby teams yet.</td></tr>';
       const keep = (id, list, empty) => {
         const value = $(id).value;
         $(id).innerHTML = list.length ? list.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('') : `<option value="">${empty}</option>`;
         if (list.some((r) => String(r.id) === value)) $(id).value = value;
       };
-      keep('competition-disqualify', qualified, 'No qualified teams yet');
+      keep('competition-disqualify', top, 'No top-4 teams yet');
       keep('competition-promote', rows.filter((r) => r.disqualified), 'No disqualified teams');
       $('c-audit').innerHTML =
         c.audit.map((a) => `<tr><td>${new Date(a.at).toLocaleTimeString()}</td><td>${esc(a.action)}</td><td>${esc(a.team)}</td><td>${esc(a.reason || '')}</td></tr>`).join('') ||
@@ -619,7 +640,12 @@
     }
 
     async function loadResults() {
-      const rows = await api('/api/admin/leaderboard');
+      const [rows, st] = await Promise.all([api('/api/admin/leaderboard'), api('/api/admin/status')]);
+      const top = finalTable(rows, st.phase);
+      $('final-results-note').textContent = top.length && top[0].started ? 'Places go by who solved the final clue fastest, timed from when you started the final round.' : 'The top 4 teams from the main round, so far. Places appear once you start the final round and teams solve it.';
+      $('final-results').innerHTML =
+        top.map((r) => `<tr class="${r.shownPlace === 1 ? 'winner' : ''}"><td>${r.shownPlace ? ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'][r.shownPlace - 1] : '–'}</td><td>${esc(r.name)}</td><td>${r.started ? (Number.isFinite(r.finalTime) ? hms(r.finalTime) : 'Not solved yet') : '–'}</td><td>#${r.rank}</td></tr>`).join('') ||
+        '<tr><td colspan="4" class="muted">No team has solved a main clue yet.</td></tr>';
       $('results').innerHTML =
         rows
           .map(
@@ -681,7 +707,7 @@
     $('pause').onclick = () =>
       run(async () => {
         const action = $('pause').dataset.action;
-        if (action === 'start' && !confirm(`Start the hunt now? Every team gets its first clue straight away. Each clue has ${$('competition-question-timer').value} minutes, and the whole hunt ends by itself after ${$('hunt-minutes').value} minutes.`)) return;
+        if (action === 'start' && !confirm(`Start the hunt now? Every team gets its first clue straight away. Each clue has ${$('competition-question-timer').value} minutes, and the main round closes by itself after ${$('hunt-minutes').value} minutes.`)) return;
         await api({ start: '/api/admin/clock/start', pause: '/api/admin/pause', resume: '/api/admin/resume' }[action], 'POST');
         await loadStatus();
       });
@@ -695,7 +721,7 @@
 
     $('end').onclick = () =>
       run(async () => {
-        if (!confirm('End the hunt now? This also closes the final round. Teams will see "The game is over. Submissions are now closed."')) return;
+        if (!confirm('End the whole hunt now? This closes the main round and the final round. Teams will see "The game is over. Submissions are now closed."')) return;
         await api('/api/admin/end', 'POST');
         await loadStatus();
       });
@@ -803,6 +829,21 @@
         await loadCompetition();
       });
     };
+
+    $('c-close-main').onclick = () =>
+      run(async () => {
+        if (!confirm('Close the main round now? No more main clues can be answered. The top 4 teams at this moment go to the final round. This cannot be undone.')) return;
+        await api('/api/admin/main/close', 'POST');
+        await refresh();
+      });
+
+    $('c-start-final').onclick = () =>
+      run(async () => {
+        const names = [...document.querySelectorAll('#c-qualified tr td:nth-child(2)')].map((td) => td.textContent).filter(Boolean);
+        if (!confirm(`Start the final round now? These teams get the final clue at the same moment:\n\n${names.join('\n')}`)) return;
+        await api('/api/admin/final/start', 'POST');
+        await refresh();
+      });
 
     $('c-close').onclick = () =>
       run(async () => {

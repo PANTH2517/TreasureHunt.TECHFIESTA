@@ -34,7 +34,8 @@ app.get('/api/leaderboard', async (req, res) => {
   res.json({
     published: settings.published,
     loggedIn: Boolean(me),
-    rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved, time: r.time, status: r.status, me: Boolean(me && String(r.id) === String(me.id)) })),
+    finalStarted: Boolean(settings.finalStartedAt),
+    rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved, time: r.time, finalTime: r.finalTime, place: settings.finalStartedAt ? r.place : null, status: r.status, me: Boolean(me && String(r.id) === String(me.id)) })),
   });
 });
 

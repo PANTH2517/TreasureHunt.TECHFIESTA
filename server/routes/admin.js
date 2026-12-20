@@ -10,6 +10,8 @@ const {
   getSettings,
   updateSettings,
   clockOf,
+  finalClockOf,
+  phaseOf,
   finishHunt,
   getQuestions,
   questionsChanged,
@@ -45,6 +47,8 @@ router.get('/status', async (req, res) => {
     missingAnswers: [...main, ...(final ? [final] : [])].filter((q) => !String(q.answer || '').trim()).length,
     final: final ? { id: final._id, text: final.text, answer: final.answer } : null,
     state: settings.state,
+    phase: phaseOf(settings),
+    finalSeconds: finalClockOf(settings),
     published: settings.published,
     teams: await Team.estimatedDocumentCount(),
     answers: await Answer.estimatedDocumentCount(),
@@ -76,6 +80,32 @@ router.post('/clock/start', async (req, res) => {
   res.json({ ok: true });
 });
 
+router.post('/main/close', async (req, res) => {
+  const settings = await getSettings();
+  const phase = phaseOf(settings);
+  if (phase === 'waiting') throw fail(409, 'The hunt has not started yet.');
+  if (phase !== 'main') throw fail(409, 'The main round is already closed.');
+  await finishHunt('main');
+  await logDecision('Main round closed', '', '');
+  answersChanged();
+  res.json({ ok: true });
+});
+
+router.post('/final/start', async (req, res) => {
+  const settings = await getSettings();
+  const phase = phaseOf(settings);
+  if (phase === 'main' || phase === 'waiting') throw fail(409, 'Close the main round first.');
+  if (phase !== 'break') throw fail(409, 'The final round has already started.');
+  if (settings.state !== 'live') throw fail(409, 'Resume the hunt first.');
+  if (!(await getQuestions()).final) throw fail(409, 'No final question is set. Mark one clue as "Final" in View Questions.');
+  const top = (await leaderboard()).filter((r) => r.status === 'qualified');
+  if (!top.length) throw fail(409, 'No team qualified: no team solved a main clue.');
+  await updateSettings({ finalStartedAt: new Date() });
+  await logDecision('Final round started', top.map((r) => r.name).join(', '), '');
+  teamsChanged();
+  res.json({ ok: true });
+});
+
 router.post('/competition', async (req, res) => {
   const minutes = Number(req.body.questionMinutes);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) throw fail(400, 'Time per clue must be a whole number of minutes, from 1 to 120.');
@@ -92,7 +122,11 @@ router.get('/competition', async (req, res) => {
   const rows = await leaderboard();
   res.json({
     closed: settings.state === 'ended',
+    phase: phaseOf(settings),
+    finalSeconds: finalClockOf(settings),
     rows: rows.map((r) => ({
+      place: settings.finalStartedAt ? r.place : null,
+      finalTime: r.finalTime,
       id: r.id,
       rank: r.rank,
       name: r.name,
@@ -160,7 +194,8 @@ router.post('/resume', async (req, res) => {
   await Team.updateMany({ shownAt: { $ne: null } }, [{ $set: { shownAt: { $add: ['$shownAt', pausedFor] } } }]);
   teamsChanged();
   const change = { state: 'live', pausedAt: null };
-  if (settings.clockStart) change.clockStart = new Date(new Date(settings.clockStart).getTime() + pausedFor);
+  if (settings.clockStart && !settings.mainClosedAt) change.clockStart = new Date(new Date(settings.clockStart).getTime() + pausedFor);
+  if (settings.finalStartedAt) change.finalStartedAt = new Date(new Date(settings.finalStartedAt).getTime() + pausedFor);
   await updateSettings(change);
   res.json({ ok: true });
 });
@@ -173,7 +208,8 @@ router.post('/refresh', async (req, res) => {
 router.post('/end', async (req, res) => {
   const settings = await getSettings();
   if (settings.state === 'ended') throw fail(409, 'The hunt has already ended.');
-  await finishHunt();
+  await finishHunt('all');
+  await logDecision('Hunt ended', '', '');
   res.json({ ok: true });
 });
 
@@ -183,11 +219,11 @@ router.post('/restart', async (req, res) => {
     {},
     {
       $set: { order: [], draftText: '', draftPhoto: '', wrongTries: 0, disqualified: false },
-      $unset: { current: '', shownAt: '', currentBonus: '', seed: '', finishedAt: '', draftQuestion: '', draftAt: '', finalAt: '', finalSeconds: '', dqReason: '', dqAt: '' },
+      $unset: { current: '', shownAt: '', currentBonus: '', seed: '', finishedAt: '', draftQuestion: '', draftAt: '', finalAt: '', finalSeconds: '', mainSeconds: '', dqReason: '', dqAt: '' },
     }
   );
   teamsChanged();
-  await updateSettings({ state: 'live', published: false, pausedAt: null, clockStart: null, endedAt: null, refreshAt: Date.now(), audit: [] });
+  await updateSettings({ state: 'live', published: false, pausedAt: null, clockStart: null, endedAt: null, mainClosedAt: null, finalStartedAt: null, refreshAt: Date.now(), audit: [] });
   res.json({ ok: true });
 });
 

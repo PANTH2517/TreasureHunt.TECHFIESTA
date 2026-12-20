@@ -76,21 +76,38 @@ async function getSettings() {
     memory.settings = doc.toObject();
   }
   const settings = memory.settings;
-  if (settings.state === 'live' && settings.clockStart && clockOf(settings).left <= 0) {
-    await finishHunt();
+  if (settings.state === 'live' && settings.clockStart && !settings.mainClosedAt && clockOf(settings).left <= 0) {
+    await finishHunt('main');
     return getSettings();
   }
   return settings;
+}
+
+function phaseOf(settings) {
+  if (settings.state === 'ended') return 'over';
+  if (!settings.clockStart) return 'waiting';
+  if (!settings.mainClosedAt) return 'main';
+  if (!settings.finalStartedAt) return 'break';
+  return 'final';
 }
 
 function clockOf(settings) {
   const total = Math.round((settings.huntMinutes || 0) * 60);
   if (!settings.clockStart) return { started: false, running: false, total, elapsed: 0, left: total };
   let end = Date.now();
-  if (settings.state === 'ended' && settings.endedAt) end = new Date(settings.endedAt).getTime();
+  if (settings.mainClosedAt) end = new Date(settings.mainClosedAt).getTime();
+  else if (settings.state === 'ended' && settings.endedAt) end = new Date(settings.endedAt).getTime();
   if (settings.state === 'paused' && settings.pausedAt) end = new Date(settings.pausedAt).getTime();
   const elapsed = Math.min(total, Math.max(0, Math.floor((end - new Date(settings.clockStart).getTime()) / 1000)));
-  return { started: true, running: settings.state === 'live', total, elapsed, left: Math.max(0, total - elapsed) };
+  return { started: true, running: settings.state === 'live' && !settings.mainClosedAt, total, elapsed, left: Math.max(0, total - elapsed) };
+}
+
+function finalClockOf(settings) {
+  if (!settings.finalStartedAt) return null;
+  let end = Date.now();
+  if (settings.state === 'ended' && settings.endedAt) end = new Date(settings.endedAt).getTime();
+  if (settings.state === 'paused' && settings.pausedAt) end = new Date(settings.pausedAt).getTime();
+  return Math.max(0, Math.floor((end - new Date(settings.finalStartedAt).getTime()) / 1000));
 }
 
 function autoAnswer(team, settings) {
@@ -131,19 +148,22 @@ async function saveAutoAnswers(teams, settings) {
 
 let ending = null;
 
-function finishHunt() {
+function finishHunt(kind = 'all') {
   if (!ending) {
     ending = (async () => {
       const current = await Settings.findOne().lean();
-      if (!current || current.state === 'ended') {
+      if (!current || current.state === 'ended' || (kind === 'main' && current.mainClosedAt)) {
         memory.settings = null;
         return;
       }
       const now = new Date();
-      const change = { state: 'ended', endedAt: now, pausedAt: null };
+      const change = kind === 'main' ? { mainClosedAt: now } : { state: 'ended', endedAt: now, pausedAt: null };
+      if (kind === 'all' && !current.mainClosedAt) change.mainClosedAt = now;
       if (current.state === 'paused' && current.pausedAt) {
         const pausedFor = now.getTime() - new Date(current.pausedAt).getTime();
-        if (current.clockStart) change.clockStart = new Date(new Date(current.clockStart).getTime() + pausedFor);
+        Object.assign(change, { state: kind === 'main' ? 'live' : 'ended', pausedAt: null });
+        if (current.clockStart && !current.mainClosedAt) change.clockStart = new Date(new Date(current.clockStart).getTime() + pausedFor);
+        if (current.finalStartedAt) change.finalStartedAt = new Date(new Date(current.finalStartedAt).getTime() + pausedFor);
         await Team.updateMany({ shownAt: { $ne: null } }, [{ $set: { shownAt: { $add: ['$shownAt', pausedFor] } } }]);
       }
       await Settings.updateOne({}, change);
@@ -153,7 +173,7 @@ function finishHunt() {
       const saved = await saveAutoAnswers(teams, settings);
       memory.teams.clear();
       memory.board = null;
-      console.log(`Hunt ended. ${saved} unsent answers were submitted automatically.`);
+      console.log(`${kind === 'main' ? 'Main round closed' : 'Hunt ended'}. ${saved} unsent answers were saved.`);
     })().finally(() => {
       ending = null;
     });
@@ -275,7 +295,7 @@ const STANDBY = 2;
 async function leaderboard() {
   if (memory.board && Date.now() - memory.board.at < BOARD_SECONDS * 1000) return memory.board.rows;
   const [teams, stats] = await Promise.all([
-    Team.find({}, 'name leader mobile email finalSeconds disqualified dqReason dqAt').lean(),
+    Team.find({}, 'name leader mobile email mainSeconds finalSeconds disqualified dqReason dqAt').lean(),
     Answer.aggregate([
       {
         $group: {
@@ -293,6 +313,7 @@ async function leaderboard() {
   const rows = teams.map((t) => {
     const s = byTeam.get(String(t._id)) || { answered: 0, pending: 0, solved: 0, missed: 0, last: null };
     const finalDone = Number.isFinite(t.finalSeconds);
+    const mainTime = Number.isFinite(t.mainSeconds) ? t.mainSeconds : null;
     return {
       id: t._id,
       name: t.name,
@@ -306,30 +327,37 @@ async function leaderboard() {
       pending: s.pending,
       last: s.last,
       finalDone,
-      time: finalDone ? t.finalSeconds : null,
+      time: mainTime,
+      finalTime: finalDone ? t.finalSeconds : null,
       disqualified: Boolean(t.disqualified),
       dqReason: t.dqReason || '',
       dqAt: t.dqAt || null,
     };
   });
+  const timeOf = (r) => (r.time === null ? Infinity : r.time);
   rows.sort(
     (a, b) =>
       a.disqualified - b.disqualified ||
-      b.finalDone - a.finalDone ||
-      (a.finalDone ? a.time - b.time : 0) ||
       b.solved - a.solved ||
-      a.missed - b.missed ||
-      (a.last || Infinity) - (b.last || Infinity)
+      timeOf(a) - timeOf(b) ||
+      a.name.localeCompare(b.name, undefined, { numeric: true })
   );
-  let finishers = 0;
+  let picked = 0;
   const ranked = rows.map((r, i) => {
     let status = r.disqualified ? 'disqualified' : '';
-    if (!r.disqualified && r.finalDone) {
-      finishers++;
-      status = finishers <= QUALIFIED ? 'qualified' : finishers <= QUALIFIED + STANDBY ? 'standby' : 'finished';
+    if (!r.disqualified && r.solved > 0) {
+      picked++;
+      if (picked <= QUALIFIED) status = 'qualified';
+      else if (picked <= QUALIFIED + STANDBY) status = 'standby';
     }
-    return { rank: i + 1, ...r, status };
+    return { rank: i + 1, ...r, status, place: null };
   });
+  ranked
+    .filter((r) => r.status === 'qualified')
+    .sort((a, b) => b.finalDone - a.finalDone || (a.finalDone ? a.finalTime - b.finalTime : 0) || a.rank - b.rank)
+    .forEach((r, i) => {
+      r.place = i + 1;
+    });
   memory.board = { at: Date.now(), rows: ranked };
   return ranked;
 }
@@ -346,6 +374,8 @@ module.exports = {
   getSettings,
   updateSettings,
   clockOf,
+  finalClockOf,
+  phaseOf,
   finishHunt,
   saveAutoAnswers,
   getQuestions,
