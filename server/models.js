@@ -12,9 +12,16 @@ const Team = mongoose.model(
     otpCode: String,
     otpExpires: Date,
     otpTries: { type: Number, default: 0 },
+    otpTriedAt: Date,
     otpSentAt: Date,
     otpSends: { type: Number, default: 0 },
     otpWindowAt: Date,
+    wrongTries: { type: Number, default: 0 },
+    finalAt: Date,
+    finalSeconds: Number,
+    disqualified: { type: Boolean, default: false },
+    dqReason: String,
+    dqAt: Date,
     order: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],
     current: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
     shownAt: Date,
@@ -37,6 +44,7 @@ const Question = mongoose.model(
     points: { type: Number, default: 10 },
     answerType: { type: String, enum: ['text', 'photo', 'both', 'any'], default: 'any' },
     image: { type: String, default: '' },
+    role: { type: String, enum: ['main', 'final', 'off'], default: 'off' },
   })
 );
 
@@ -50,7 +58,9 @@ const answerSchema = new mongoose.Schema(
     bonusEarned: { type: Number, default: 0 },
     bonusMissed: { type: Boolean, default: false },
     auto: { type: Boolean, default: false },
-    status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
+    status: { type: String, enum: ['pending', 'accepted', 'rejected', 'timedout', 'skipped'], default: 'pending' },
+    tries: { type: Number, default: 0 },
+    final: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -68,7 +78,9 @@ const Settings = mongoose.model(
     bonusEvery: { type: Number, default: 10 },
     bonusPoints: { type: Number, default: 5 },
     bonusMinutes: { type: Number, default: 5 },
-    huntMinutes: { type: Number, default: 120 },
+    huntMinutes: { type: Number, default: 240 },
+    questionMinutes: { type: Number, default: 15 },
+    audit: [{ at: Date, action: String, team: String, reason: String, _id: false }],
     clockStart: Date,
     endedAt: Date,
   })

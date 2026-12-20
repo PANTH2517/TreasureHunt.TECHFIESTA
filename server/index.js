@@ -34,7 +34,7 @@ app.get('/api/leaderboard', async (req, res) => {
   res.json({
     published: settings.published,
     loggedIn: Boolean(me),
-    rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved, me: Boolean(me && String(r.id) === String(me.id)) })),
+    rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved, time: r.time, status: r.status, me: Boolean(me && String(r.id) === String(me.id)) })),
   });
 });
 
@@ -81,8 +81,27 @@ async function start(uri) {
     }
   }
   if (!(await Question.exists({}))) {
-    await Question.insertMany(require('./questions').map((q, i) => ({ ...q, order: i + 1 })));
+    await Question.insertMany(require('./questions').map((q, i) => ({ ...q, order: i + 1 })).filter((q) => q.role));
+  } else if (!(await Question.exists({ role: { $exists: true } }))) {
+    const picks = require('./questions');
+    for (const q of await Question.find({}, 'order').lean()) {
+      const pick = picks[q.order - 1];
+      const change = { role: (pick && pick.role) || 'off' };
+      if (pick && pick.role) change.answerType = pick.answerType;
+      await Question.updateOne({ _id: q._id }, change);
+    }
+    console.log('Picked the 15 main clues and the final clue from server/questions.js. Change them in Admin → View Questions.');
   }
+  const seeds = require('./questions');
+  let filled = 0;
+  for (const q of await Question.find({ $or: [{ answer: '' }, { answer: { $exists: false } }] }, 'order text').lean()) {
+    const seed = seeds[q.order - 1];
+    const same = (a) => String(a || '').replace(/\s+/g, ' ').trim();
+    if (!seed || !seed.answer || same(seed.text) !== same(q.text)) continue;
+    await Question.updateOne({ _id: q._id }, { answer: seed.answer });
+    filled++;
+  }
+  if (filled) console.log(`Added expected answers from server/questions.js to ${filled} clues that had none.`);
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(`Treasure Hunt running at http://localhost:${port}`));
   setInterval(() => getSettings().catch((err) => console.error(err)), 5000);

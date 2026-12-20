@@ -43,7 +43,7 @@
         <button id="publish"></button>
         <button class="red" id="restart">Restart hunt (testing)</button>
       </div>
-      <p class="muted">Pause stops teams from sending answers and freezes bonus timers and the hunt clock. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
+      <p class="muted">Pause stops teams from sending answers and freezes the clue timers and the hunt clock. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
 
       <h3 style="margin-top: 22px">Hunt clock</h3>
       <div class="stats">
@@ -61,76 +61,73 @@
       </form>
       <div class="alert error" id="clock-error" hidden></div>
       <div class="alert success" id="clock-done-msg" hidden></div>
-      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. Teams see the time left on their screen. When the time is up the hunt ends by itself, and anything a team typed or attached but did not submit is submitted for them and marked "Auto-submitted". You can change the length while the hunt is running.</p>
+      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. This is the overall limit for the whole hunt, including the final: make it longer than the number of main clues × the time per clue. When it runs out the hunt ends by itself and the final round closes. You can change the length while the hunt is running.</p>
 
       <div class="competition-dashboard" aria-labelledby="competition-title">
         <div class="competition-heading">
           <div>
             <h2 id="competition-title">Treasure Hunt competition</h2>
-            <p class="muted">New competition controls are a UI preview only. They are not connected to the backend and do not save or change team data.</p>
+            <p class="muted">Every team plays the same main clues in its own random order, with a time limit per clue. Typed answers are checked automatically. Teams that solve every main clue get the common final question. The fastest 4 to solve the final qualify, and the next 2 are standby.</p>
           </div>
-          <span class="competition-status">Backend integration required</span>
+          <span class="competition-status" id="c-round">–</span>
         </div>
+        <div class="alert error" id="c-warn" hidden></div>
 
         <div class="competition-grid">
           <section class="competition-panel" aria-labelledby="main-round-title">
             <div class="competition-panel-heading">
               <h3 id="main-round-title">Main questions</h3>
-              <span class="competition-tag">Not connected</span>
+              <span class="competition-tag" id="c-main-tag">–</span>
             </div>
-            <p class="muted">Configure the number of main questions and the timer applied to each question.</p>
-            <fieldset disabled>
+            <p class="muted">Choose which clues are main clues in <strong>View Questions</strong> (Use in hunt: Main).</p>
+            <form id="c-form">
               <div class="competition-fields">
                 <div>
                   <label for="competition-main-count">Main question count</label>
-                  <input id="competition-main-count" type="number" min="1" placeholder="Set by backend">
+                  <input id="competition-main-count" type="number" readonly>
                 </div>
                 <div>
-                  <label for="competition-question-timer">Per-question timer (minutes)</label>
-                  <input id="competition-question-timer" type="number" min="1" step="1" placeholder="Set by backend">
+                  <label for="competition-question-timer">Time per clue (minutes)</label>
+                  <input id="competition-question-timer" type="number" min="1" max="120" step="1" required>
                 </div>
               </div>
-              <button class="light" type="button">Save main settings</button>
-            </fieldset>
+              <button class="light">Save time per clue</button>
+            </form>
+            <div class="alert success" id="c-saved" hidden></div>
           </section>
 
           <section class="competition-panel" aria-labelledby="final-config-title">
             <div class="competition-panel-heading">
               <h3 id="final-config-title">Common final question</h3>
-              <span class="competition-tag">Not connected</span>
+              <span class="competition-tag" id="c-final-tag">–</span>
             </div>
-            <p class="muted">This question is intended to be shared by all finalists.</p>
-            <fieldset disabled>
-              <label for="competition-final-question">Final question</label>
-              <textarea id="competition-final-question" placeholder="Final question configuration requires backend support"></textarea>
-              <label for="competition-final-answer">Expected answer (admin only)</label>
-              <input id="competition-final-answer" type="text" placeholder="Not configured">
-              <button class="light" type="button">Save final question</button>
-            </fieldset>
+            <p class="muted">Change it in <strong>View Questions</strong> (Use in hunt: Final). Only one clue can be the final.</p>
+            <label for="competition-final-question">Final question</label>
+            <textarea id="competition-final-question" readonly></textarea>
+            <label for="competition-final-answer">Expected answer (admin only)</label>
+            <input id="competition-final-answer" type="text" readonly>
           </section>
 
           <section class="competition-panel" aria-labelledby="final-status-title">
             <div class="competition-panel-heading">
               <h3 id="final-status-title">Final round</h3>
-              <span class="competition-state">Status unavailable</span>
+              <span class="competition-state" id="c-state">–</span>
             </div>
-            <p class="muted">Final-round state will appear here when the backend exposes it.</p>
-            <button class="red" type="button" disabled>Close final round</button>
+            <p class="muted">Closing the final round ends the hunt. Teams then see "The game is over. Submissions are now closed." The admin pages keep working.</p>
+            <button class="red" type="button" id="c-close">Close final round</button>
           </section>
 
           <section class="competition-panel competition-wide" aria-labelledby="team-progress-title">
             <div class="competition-panel-heading">
               <h3 id="team-progress-title">Live team progress</h3>
-              <span class="competition-tag">Not connected</span>
+              <span class="competition-tag" id="c-progress-tag">–</span>
             </div>
             <div class="table-wrap">
               <table class="competition-table">
                 <thead>
                   <tr><th>Team</th><th>Main questions</th><th>Current question</th><th>Final question</th><th>Status</th></tr>
                 </thead>
-                <tbody>
-                  <tr><td class="competition-empty" colspan="5">Live progress is unavailable until backend support is added.</td></tr>
-                </tbody>
+                <tbody id="c-progress"></tbody>
               </table>
             </div>
           </section>
@@ -138,54 +135,48 @@
           <section class="competition-panel" aria-labelledby="qualified-title">
             <div class="competition-panel-heading">
               <h3 id="qualified-title">Top four qualified teams</h3>
-              <span class="competition-tag">Not connected</span>
             </div>
             <div class="table-wrap">
               <table class="competition-table">
                 <thead><tr><th>Rank</th><th>Team</th><th>Elapsed time</th></tr></thead>
-                <tbody>
-                  <tr><td class="competition-empty" colspan="3">Qualified teams will appear here when available.</td></tr>
-                </tbody>
+                <tbody id="c-qualified"></tbody>
               </table>
             </div>
-            <fieldset disabled>
+            <form id="c-dq-form">
               <label for="competition-disqualify">Disqualify a qualified team</label>
-              <select id="competition-disqualify"><option>Select a team</option></select>
-              <button class="red" type="button">Disqualify team</button>
-            </fieldset>
+              <select id="competition-disqualify" required></select>
+              <label for="c-dq-reason">Reason (saved in the decision log)</label>
+              <input id="c-dq-reason" maxlength="200" placeholder="e.g. Used outside help on the final" required>
+              <button class="red">Disqualify team</button>
+            </form>
           </section>
 
           <section class="competition-panel" aria-labelledby="standby-title">
             <div class="competition-panel-heading">
               <h3 id="standby-title">Two standby teams</h3>
-              <span class="competition-tag">Not connected</span>
             </div>
             <div class="table-wrap">
               <table class="competition-table">
-                <thead><tr><th>Standby rank</th><th>Team</th><th>Status</th></tr></thead>
-                <tbody>
-                  <tr><td class="competition-empty" colspan="3">Standby teams will appear here when available.</td></tr>
-                </tbody>
+                <thead><tr><th>Standby rank</th><th>Team</th><th>Elapsed time</th></tr></thead>
+                <tbody id="c-standby"></tbody>
               </table>
             </div>
-            <fieldset disabled>
-              <label for="competition-promote">Promote a standby team</label>
-              <select id="competition-promote"><option>Select a standby team</option></select>
-              <button class="light" type="button">Promote to final round</button>
-            </fieldset>
+            <p class="muted">When a qualified team is disqualified, the first standby team moves up automatically, in ranking order.</p>
+            <form id="c-reinstate-form">
+              <label for="competition-promote">Undo a disqualification</label>
+              <select id="competition-promote" required></select>
+              <button class="light">Reinstate team</button>
+            </form>
           </section>
 
           <section class="competition-panel competition-wide" aria-labelledby="final-results-title">
             <div class="competition-panel-heading">
-              <h3 id="final-results-title">Final results</h3>
-              <span class="competition-tag">Not connected</span>
+              <h3 id="final-results-title">Decision log</h3>
             </div>
             <div class="table-wrap">
               <table class="competition-table">
-                <thead><tr><th>Rank</th><th>Team</th><th>Final result</th><th>Total elapsed time</th></tr></thead>
-                <tbody>
-                  <tr><td class="competition-empty" colspan="4">Final results and elapsed times are unavailable until backend support is added.</td></tr>
-                </tbody>
+                <thead><tr><th>Time</th><th>Action</th><th>Team</th><th>Reason</th></tr></thead>
+                <tbody id="c-audit"></tbody>
               </table>
             </div>
           </section>
@@ -193,7 +184,7 @@
       </div>
     </section>
 
-    <section class="card" id="tab-bonus-settings">
+    <section class="card" id="tab-bonus-settings" hidden>
       <h2>Bonus clues</h2>
       <p class="muted" style="margin-top: 0">Every team gets the clues in its own random order. The clues are split into groups (10 by default) and one random clue in each group is a timed bonus, so every team gets the same number of bonuses at different spots. Answer in time for extra points; after the time runs out they can still answer for the normal points.</p>
       <form class="row" id="bonus-form" style="align-items: flex-end">
@@ -227,15 +218,20 @@
           </div>
           <div style="flex: 3; min-width: 220px">
             <label for="q-answer">Expected answer (only you see this)</label>
-            <input id="q-answer" placeholder="Optional, shown when you review answers">
+            <input id="q-answer" placeholder="e.g. Music room | music hall">
           </div>
         </div>
+        <p class="muted" style="margin: 4px 0 0">Teams' typed answers are checked against this. Capitals, spaces, punctuation and a small typo are ignored. Separate other accepted answers with |. If it is empty, any typed answer is accepted. For photo clues, put the name of the place.</p>
+        <label for="q-role">Use in hunt</label>
+        <select id="q-role">
+          <option value="main">Main clue (every team plays it)</option>
+          <option value="final">Final question (only one; replaces the current final)</option>
+          <option value="off">Not used</option>
+        </select>
         <label for="q-type">How teams answer</label>
         <select id="q-type">
-          <option value="any">Text or photo (either one)</option>
-          <option value="text">Text only</option>
-          <option value="photo">Photo only</option>
-          <option value="both">Text and photo (both needed)</option>
+          <option value="text">Typed answer</option>
+          <option value="both">Photo + typed place name</option>
         </select>
         <label for="q-image">Clue picture (optional)</label>
         <input id="q-image" type="file" accept="image/*">
@@ -255,12 +251,22 @@
     <section class="card" id="tab-questions" hidden>
       <div class="row between">
         <h2>All questions</h2>
-        <input id="q-search" placeholder="Search clues…" style="max-width: 280px">
+        <div class="row nowrap">
+          <select id="q-filter" style="max-width: 200px">
+            <option value="">All clues</option>
+            <option value="main">Main clues</option>
+            <option value="final">Final question</option>
+            <option value="off">Not used</option>
+          </select>
+          <input id="q-search" placeholder="Search clues…" style="max-width: 280px">
+          <button class="small red" type="button" id="q-delete-unused">Delete unused clues</button>
+        </div>
       </div>
+      <p class="muted" id="q-summary"></p>
       <div class="alert success" id="list-done" hidden></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Clue</th><th>Points</th><th>Type</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Clue</th><th>Use in hunt</th><th>Type</th><th></th></tr></thead>
           <tbody id="questions"></tbody>
         </table>
       </div>
@@ -287,7 +293,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Rank</th><th>Team</th><th>Points</th><th>Solved</th><th>Last submission</th></tr></thead>
+          <thead><tr><th>Rank</th><th>Team</th><th>Main solved</th><th>Missed</th><th>Final time</th><th>Status</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
       </div>
@@ -322,7 +328,7 @@
       </div>
       <div class="table-wrap" style="margin-top: 8px">
         <table>
-          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Email</th><th>Answered</th><th>Points</th><th></th></tr></thead>
+          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Email</th><th>Progress</th><th>Solved</th><th></th></tr></thead>
           <tbody id="teams"></tbody>
         </table>
       </div>
@@ -362,7 +368,7 @@
     function openTab(name) {
       tab = name;
       for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
-      for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== `tab-${name}` && !(name === 'hunt' && s.id === 'tab-bonus-settings');
+      for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== `tab-${name}`;
       setAlert('list-done', '');
       fitSplit();
       return refresh();
@@ -429,21 +435,88 @@
     }
 
     function questionType(q) {
-      return [`<span class="tag">${{ any: 'Text or photo', text: 'Text only', photo: 'Photo only', both: 'Text + photo' }[q.answerType]}</span>`, q.image ? '<span class="tag">Picture</span>' : '']
+      return [`<span class="tag">${q.answerType === 'photo' || q.answerType === 'both' ? 'Photo + place name' : 'Typed answer'}</span>`, q.image ? '<span class="tag">Picture</span>' : '']
         .join(' ');
+    }
+
+    const roleTag = {
+      main: '<span class="tag accepted">Main</span>',
+      final: '<span class="tag bonus">Final</span>',
+      off: '<span class="tag">Not used</span>',
+    };
+
+    function timeText(seconds) {
+      return Number.isFinite(seconds) ? hms(seconds) : '–';
+    }
+
+    const statusText = { qualified: 'Qualified', standby: 'Standby', finished: 'Finished final', disqualified: 'Disqualified' };
+
+    async function loadCompetition() {
+      const [s, c] = await Promise.all([api('/api/admin/status'), api('/api/admin/competition')]);
+      const warn = [];
+      if (!s.mainCount) warn.push('No main clues are set. Mark clues as "Main" in View Questions.');
+      if (!s.final) warn.push('No final question is set. Mark one clue as "Final" in View Questions.');
+      if (s.missingAnswers) warn.push(`${s.missingAnswers} main/final ${s.missingAnswers === 1 ? 'clue has' : 'clues have'} no expected answer, so any typed answer is accepted for ${s.missingAnswers === 1 ? 'it' : 'them'}. Add answers in View Questions.`);
+      if (s.huntMinutes < s.mainCount * s.questionMinutes) warn.push(`The hunt length (${s.huntMinutes} min) is shorter than ${s.mainCount} clues × ${s.questionMinutes} min. Teams may run out of hunt time before reaching the final.`);
+      setAlert('c-warn', warn.join(' '));
+      $('c-round').textContent = c.closed ? 'Final round closed' : s.state === 'live' && !s.clock.started ? 'Not started' : s.state === 'paused' ? 'Paused' : 'Running';
+      $('c-main-tag').textContent = `${s.mainCount} clues`;
+      $('competition-main-count').value = s.mainCount;
+      if (document.activeElement !== $('competition-question-timer')) $('competition-question-timer').value = s.questionMinutes;
+      $('c-final-tag').textContent = s.final ? 'Set' : 'Not set';
+      $('competition-final-question').value = s.final ? s.final.text : '';
+      $('competition-final-answer').value = s.final ? s.final.answer || '(no expected answer – any answer is accepted)' : '';
+      $('c-state').textContent = c.closed ? 'Closed' : 'Open';
+      $('c-close').disabled = c.closed;
+      const rows = c.rows;
+      $('c-progress-tag').textContent = `${rows.filter((r) => r.finalDone).length} of ${rows.length} solved the final`;
+      $('c-progress').innerHTML =
+        rows
+          .map((r) => {
+            const done = r.solved + r.missed;
+            const mainDone = s.mainCount > 0 && done >= s.mainCount;
+            const finalText = r.finalDone ? `Solved in ${timeText(r.time)}` : !mainDone ? '–' : r.missed ? 'Not eligible' : 'Working on it';
+            const current = mainDone ? '–' : `${done + 1} of ${s.mainCount}`;
+            const status = r.disqualified ? `<span class="tag rejected">Disqualified</span>` : r.status ? `<span class="tag ${r.status === 'qualified' ? 'accepted' : 'pending'}">${statusText[r.status]}</span>` : r.missed ? `<span class="tag">${r.missed} missed</span>` : '';
+            return `<tr><td>${esc(r.name)}</td><td>${r.solved} of ${s.mainCount}</td><td>${current}</td><td>${finalText}</td><td>${status}</td></tr>`;
+          })
+          .join('') || '<tr><td class="competition-empty" colspan="5">No teams yet.</td></tr>';
+      const qualified = rows.filter((r) => r.status === 'qualified');
+      const standby = rows.filter((r) => r.status === 'standby');
+      $('c-qualified').innerHTML =
+        qualified.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${timeText(r.time)}</td></tr>`).join('') ||
+        '<tr><td class="competition-empty" colspan="3">No team has solved the final yet.</td></tr>';
+      $('c-standby').innerHTML =
+        standby.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${timeText(r.time)}</td></tr>`).join('') ||
+        '<tr><td class="competition-empty" colspan="3">No standby teams yet.</td></tr>';
+      const keep = (id, list, empty) => {
+        const value = $(id).value;
+        $(id).innerHTML = list.length ? list.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('') : `<option value="">${empty}</option>`;
+        if (list.some((r) => String(r.id) === value)) $(id).value = value;
+      };
+      keep('competition-disqualify', qualified, 'No qualified teams yet');
+      keep('competition-promote', rows.filter((r) => r.disqualified), 'No disqualified teams');
+      $('c-audit').innerHTML =
+        c.audit.map((a) => `<tr><td>${new Date(a.at).toLocaleTimeString()}</td><td>${esc(a.action)}</td><td>${esc(a.team)}</td><td>${esc(a.reason || '')}</td></tr>`).join('') ||
+        '<tr><td class="competition-empty" colspan="4">No decisions yet.</td></tr>';
     }
 
     function drawQuestions() {
       const term = $('q-search').value.trim().toLowerCase();
+      const role = $('q-filter').value;
+      const main = questions.filter((q) => q.role === 'main');
+      const final = questions.filter((q) => q.role === 'final');
+      const missing = [...main, ...final].filter((q) => !(q.answer || '').trim()).length;
+      $('q-summary').textContent = `Main clues: ${main.length} · Final question: ${final.length ? 'set' : 'not set'} · Not used: ${questions.length - main.length - final.length}${missing ? ` · ${missing} main/final ${missing === 1 ? 'clue has' : 'clues have'} no expected answer` : ''}`;
       $('questions').innerHTML =
         questions
           .map((q, i) => ({ q, i }))
-          .filter(({ q }) => !term || q.text.toLowerCase().includes(term))
+          .filter(({ q }) => (!term || q.text.toLowerCase().includes(term)) && (!role || (q.role || 'off') === role))
           .map(
             ({ q, i }) => `<tr id="row-${q._id}">
               <td>${i + 1}</td>
               <td style="white-space: pre-line">${esc(q.text)}${q.answer ? `<div class="muted">Answer: ${esc(q.answer)}</div>` : ''}</td>
-              <td>${q.points}</td>
+              <td>${roleTag[q.role || 'off']}${(q.role === 'main' || q.role === 'final') && !(q.answer || '').trim() ? '<div class="muted">No expected answer</div>' : ''}</td>
               <td>${questionType(q)}</td>
               <td><div class="row nowrap">
                 <button class="small light" data-edit="${q._id}">Edit</button>
@@ -472,7 +545,7 @@
           .map(
             (t) => `<button data-team="${t.id}" class="${t.id === selectedTeam ? 'on' : ''}">
               <span style="text-align: left">${esc(t.name)}${t.leader ? `<small style="display: block; font-weight: 600; opacity: 0.8">👤 ${esc(t.leader)}</small>` : ''}${t.mobile ? `<small style="display: block; font-weight: 600; opacity: 0.8">📞 ${esc(t.mobile)}</small>` : ''}</span>
-              <span>${t.score} pts${t.pending ? ` · ${t.pending} new` : ''}</span>
+              <span>${t.solved} solved${t.missed ? ` · ${t.missed} missed` : ''}</span>
             </button>`
           )
           .join('') || '<p class="muted">No teams found.</p>';
@@ -487,17 +560,17 @@
         return;
       }
       const answers = await api(`/api/admin/teams/${team.id}/answers`);
-      $('review-title').textContent = `${team.name}${team.leader ? ` (leader: ${team.leader}${team.mobile ? `, ${team.mobile}` : ''})` : team.mobile ? ` (${team.mobile})` : ''} – ${team.score} points`;
+      $('review-title').textContent = `${team.name}${team.leader ? ` (leader: ${team.leader}${team.mobile ? `, ${team.mobile}` : ''})` : team.mobile ? ` (${team.mobile})` : ''} – ${team.solved} of ${team.total} solved`;
       $('review').innerHTML =
         answers
           .map((a) => {
             const q = a.question || { text: '(deleted question)', points: 0 };
             return `<div class="answer">
               <div class="row between">
-                <span><span class="tag ${a.status}">${a.status}</span> <span class="coin">${q.points} pts</span>
-                  ${a.bonusEarned ? `<span class="tag bonus">⏱ In time: +${a.bonusEarned} bonus</span>` : ''}
-                  ${a.bonusMissed ? '<span class="tag">Bonus time missed</span>' : ''}
-                  ${a.auto ? '<span class="tag pending">Auto-submitted (time ran out)</span>' : ''}</span>
+                <span><span class="tag ${a.status === 'accepted' ? 'accepted' : a.status === 'pending' ? 'pending' : 'rejected'}">${{ accepted: 'Correct', rejected: 'Rejected', pending: 'Not checked', timedout: 'Time ran out', skipped: 'Skipped' }[a.status] || a.status}</span>
+                  ${a.final ? '<span class="tag bonus">Final question</span>' : ''}
+                  ${a.tries > 1 ? `<span class="tag">${a.tries} tries</span>` : ''}
+                  ${a.auto ? '<span class="tag pending">Unsent when the hunt ended</span>' : ''}</span>
                 <span class="muted">${new Date(a.createdAt).toLocaleTimeString()}</span>
               </div>
               <p style="white-space: pre-line; margin: 10px 0 6px"><strong>Clue:</strong> ${esc(q.text)}</p>
@@ -534,7 +607,7 @@
                 <td>${t.mobile ? `<a href="tel:${esc(t.mobile)}">${esc(t.mobile)}</a>` : '<span class="muted">Not set</span>'}</td>
                 <td>${t.email ? esc(t.email) : '<span class="tag pending">Missing – cannot log in</span>'}</td>
                 <td>${t.answered} of ${t.total}</td>
-                <td>${t.score}</td>
+                <td>${t.solved}${t.status ? ` <span class="tag ${t.status === 'qualified' ? 'accepted' : 'pending'}">${statusText[t.status]}</span>` : ''}</td>
                 <td><div class="row nowrap">
                   <button class="small light" data-leader="${t.id}" data-name="${esc(t.name)}" data-current="${esc(t.leader)}" data-mobile="${esc(t.mobile)}" data-email="${esc(t.email)}">Edit leader</button>
                   <button class="small light" data-code="${t.id}" data-name="${esc(t.name)}">Show login code</button>
@@ -550,20 +623,22 @@
       $('results').innerHTML =
         rows
           .map(
-            (r) => `<tr class="${r.rank === 1 && r.score > 0 ? 'winner' : ''}">
-              <td>${r.rank === 1 && r.score > 0 ? '🏆' : r.rank}</td>
-              <td>${esc(r.name)}${r.rank === 1 && r.score > 0 ? ' <span class="tag accepted">WINNER</span>' : ''}</td>
-              <td><strong>${r.score}</strong></td>
-              <td>${r.solved}</td>
-              <td>${r.last ? new Date(r.last).toLocaleTimeString() : '–'}</td>
+            (r) => `<tr class="${r.status === 'qualified' ? 'winner' : ''}">
+              <td>${r.rank}</td>
+              <td>${esc(r.name)}</td>
+              <td><strong>${r.solved}</strong></td>
+              <td>${r.missed}</td>
+              <td>${timeText(r.time)}</td>
+              <td>${r.status ? `<span class="tag ${r.status === 'qualified' ? 'accepted' : r.status === 'disqualified' ? 'rejected' : 'pending'}">${statusText[r.status]}</span>` : ''}</td>
             </tr>`
           )
-          .join('') || '<tr><td colspan="5" class="muted">No teams yet.</td></tr>';
+          .join('') || '<tr><td colspan="6" class="muted">No teams yet.</td></tr>';
     }
 
     function refresh() {
       return run(async () => {
         await loadStatus();
+        if (tab === 'hunt') await loadCompetition();
         if (tab === 'questions') await loadQuestions();
         if (tab === 'teams' || tab === 'users') await loadTeams();
         if (tab === 'results') await loadResults();
@@ -574,6 +649,8 @@
       editingId = null;
       $('q-form').reset();
       $('q-points').value = 10;
+      $('q-role').value = 'off';
+      $('q-type').value = 'text';
       $('q-heading').textContent = 'Add question';
       $('q-save').textContent = 'Add question';
       $('q-cancel').hidden = true;
@@ -586,7 +663,8 @@
       $('q-text').value = q.text;
       $('q-points').value = q.points;
       $('q-answer').value = q.answer;
-      $('q-type').value = q.answerType;
+      $('q-type').value = q.answerType === 'photo' || q.answerType === 'both' ? 'both' : 'text';
+      $('q-role').value = q.role || 'off';
       $('q-image').value = '';
       $('q-remove-image').checked = false;
       $('q-current-image').hidden = !q.image;
@@ -603,7 +681,7 @@
     $('pause').onclick = () =>
       run(async () => {
         const action = $('pause').dataset.action;
-        if (action === 'start' && !confirm(`Start the hunt now? Every team gets its first clue straight away, and the hunt ends by itself after ${$('hunt-minutes').value} minutes.`)) return;
+        if (action === 'start' && !confirm(`Start the hunt now? Every team gets its first clue straight away. Each clue has ${$('competition-question-timer').value} minutes, and the whole hunt ends by itself after ${$('hunt-minutes').value} minutes.`)) return;
         await api({ start: '/api/admin/clock/start', pause: '/api/admin/pause', resume: '/api/admin/resume' }[action], 'POST');
         await loadStatus();
       });
@@ -617,7 +695,7 @@
 
     $('end').onclick = () =>
       run(async () => {
-        if (!confirm('End the hunt now? Teams will no longer be able to send answers. Anything they typed or attached but did not submit will be submitted for them.')) return;
+        if (!confirm('End the hunt now? This also closes the final round. Teams will see "The game is over. Submissions are now closed."')) return;
         await api('/api/admin/end', 'POST');
         await loadStatus();
       });
@@ -661,6 +739,7 @@
         form.append('points', $('q-points').value);
         form.append('answer', $('q-answer').value);
         form.append('answerType', $('q-type').value);
+        form.append('role', $('q-role').value);
         form.append('removeImage', $('q-remove-image').checked);
         if ($('q-image').files[0]) form.append('image', $('q-image').files[0]);
         try {
@@ -703,6 +782,61 @@
     };
 
     $('q-search').oninput = drawQuestions;
+    $('q-filter').onchange = drawQuestions;
+
+    $('q-delete-unused').onclick = () =>
+      run(async () => {
+        const count = questions.filter((q) => q.role !== 'main' && q.role !== 'final').length;
+        if (!count) return alert('There are no unused clues to delete.');
+        if (!confirm(`Delete all ${count} clues marked "Not used"? Main clues and the final question are kept. They can only be added back from server/questions.js.`)) return;
+        const result = await api('/api/admin/questions/delete-unused', 'POST');
+        await loadQuestions();
+        setAlert('list-done', `Deleted ${result.deleted} unused clues.`);
+      });
+
+    $('c-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('c-saved', '');
+        await api('/api/admin/competition', 'POST', { questionMinutes: Number($('competition-question-timer').value) });
+        setAlert('c-saved', 'Time per clue saved. It applies to each clue from when it is shown.');
+        await loadCompetition();
+      });
+    };
+
+    $('c-close').onclick = () =>
+      run(async () => {
+        if (!confirm('Close the final round now? This ends the hunt for every team. Teams will see "The game is over. Submissions are now closed." This cannot be undone.')) return;
+        await api('/api/admin/end', 'POST');
+        await refresh();
+      });
+
+    $('c-dq-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        const id = $('competition-disqualify').value;
+        if (!id) return;
+        const name = $('competition-disqualify').selectedOptions[0].textContent;
+        if (!confirm(`Disqualify ${name}? The next standby team moves up into the top four.`)) return;
+        const result = await api(`/api/admin/teams/${id}/disqualify`, 'POST', { reason: $('c-dq-reason').value });
+        $('c-dq-reason').value = '';
+        await loadCompetition();
+        alert(result.promoted.length ? `${name} is disqualified. ${result.promoted.join(', ')} moved up into the top four.` : `${name} is disqualified. No standby team was available to move up.`);
+      });
+    };
+
+    $('c-reinstate-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        const id = $('competition-promote').value;
+        if (!id) return;
+        const name = $('competition-promote').selectedOptions[0].textContent;
+        const reason = prompt(`Reinstate ${name}? They return to their place in the ranking. Reason (for the decision log):`);
+        if (reason === null) return;
+        await api(`/api/admin/teams/${id}/reinstate`, 'POST', { reason });
+        await loadCompetition();
+      });
+    };
     $('team-search').oninput = drawTeamList;
     $('t-search').oninput = drawTeamTable;
     addEventListener('resize', fitSplit);
@@ -777,7 +911,7 @@
           const result = await api(`/api/admin/teams/${code.dataset.code}/code`, 'POST');
           alert(`Login code for ${code.dataset.name}: ${result.code}
 
-It works for ${result.minutes} minutes. The team types its name on the login page, presses "Send login code", then enters this code (it is the same code as in the email).`);
+It works for ${result.hours} hours and is the same code as in the email. The team types its name on the login page, presses "Send login code" (no new email is sent while this code works), then enters this code.`);
         });
       if (remove)
         run(async () => {

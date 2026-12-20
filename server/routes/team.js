@@ -12,6 +12,8 @@ const {
   clockOf,
   saveAutoAnswers,
   getQuestions,
+  isCorrect,
+  answersChanged,
   getTeam,
   teamsChanged,
   setCookie,
@@ -30,51 +32,92 @@ function shuffle(list) {
   return list;
 }
 
-function isBonusSpot(seed, index, total, every) {
-  const group = Math.floor(index / every);
-  if (group >= Math.floor(total / every)) return false;
-  let x = (seed ^ Math.imul(group + 1, 2654435761)) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 2246822507) >>> 0;
-  x = Math.imul(x ^ (x >>> 13), 3266489909) >>> 0;
-  return index % every === ((x ^ (x >>> 16)) >>> 0) % every;
-}
-
 function waiting(settings) {
   return settings.state === 'live' && !settings.clockStart;
 }
 
+async function closeClue(team, qid, status) {
+  await Answer.updateOne(
+    { team: team._id, question: qid },
+    { $setOnInsert: { teamName: team.name, text: '', status, tries: team.wrongTries || 0 } },
+    { upsert: true }
+  ).catch((err) => {
+    if (err.code !== 11000) throw err;
+  });
+  team.answered.add(qid);
+  team.results.set(qid, status);
+  team.wrongTries = 0;
+  await Team.updateOne({ _id: team._id }, { wrongTries: 0, $unset: { draftQuestion: '', draftAt: '' }, $set: { draftText: '', draftPhoto: '' } });
+  Object.assign(team, { draftQuestion: null, draftText: '', draftPhoto: '' });
+  answersChanged();
+}
+
 async function trail(team, settings) {
-  const { list, byId } = await getQuestions();
+  const { main, final, byId } = await getQuestions();
   const change = {};
-  const kept = team.order.filter((id) => byId.has(id));
+  const mainIds = main.map((q) => String(q._id));
+  const mainSet = new Set(mainIds);
+  const kept = team.order.filter((id) => mainSet.has(id));
   const known = new Set(kept);
-  const fresh = shuffle(list.map((q) => String(q._id)).filter((id) => !known.has(id)));
+  const fresh = shuffle(mainIds.filter((id) => !known.has(id)));
   if (fresh.length || kept.length !== team.order.length) {
     team.order = [...kept, ...fresh];
     change.order = team.order;
   }
-  if (!team.seed) {
-    team.seed = 1 + Math.floor(Math.random() * 2147483646);
-    change.seed = team.seed;
+  const running = settings.state === 'live' && !waiting(settings);
+  const limit = (settings.questionMinutes || 15) * 60000;
+  let nextId = team.order.find((id) => !team.answered.has(id));
+  if (running && nextId && team.current === nextId && team.shownAt && Date.now() > new Date(team.shownAt).getTime() + limit) {
+    await closeClue(team, nextId, 'timedout');
+    nextId = team.order.find((id) => !team.answered.has(id));
   }
-  const done = team.answered.size;
-  const nextId = team.order.find((id) => !team.answered.has(id));
-  const next = nextId ? byId.get(nextId) : null;
-  if (settings.state === 'live' && !waiting(settings) && next && team.current !== nextId) {
-    team.current = nextId;
+  const solved = team.order.filter((id) => team.results.get(id) === 'accepted').length;
+  const missed = team.order.filter((id) => ['timedout', 'skipped'].includes(team.results.get(id))).length;
+  const done = team.order.filter((id) => team.answered.has(id)).length;
+  const mainDone = team.order.length > 0 && !nextId;
+  const eligible = mainDone && solved === team.order.length;
+  const finalId = final ? String(final._id) : null;
+  const finalDone = Boolean(finalId && team.results.get(finalId) === 'accepted') || Number.isFinite(team.finalSeconds);
+  let next = nextId ? byId.get(nextId) : null;
+  const isFinal = !next && eligible && Boolean(final) && !finalDone;
+  if (isFinal) next = final;
+  const currentId = next ? String(next._id) : null;
+  if (running && next && team.current !== currentId) {
+    team.current = currentId;
     team.shownAt = new Date(Date.now() + DECRYPT_GRACE_MS);
-    team.currentBonus = isBonusSpot(team.seed, done, team.order.length, settings.bonusEvery);
-    Object.assign(change, { current: nextId, shownAt: team.shownAt, currentBonus: team.currentBonus });
+    team.wrongTries = 0;
+    Object.assign(change, { current: currentId, shownAt: team.shownAt, currentBonus: false, wrongTries: 0 });
   }
   if (Object.keys(change).length) await Team.updateOne({ _id: team._id }, change);
-  const bonus = Boolean(next && team.currentBonus && team.current === nextId);
-  const secondsLeft = bonus ? Math.max(0, Math.round((new Date(team.shownAt).getTime() + settings.bonusMinutes * 60000 - Date.now()) / 1000)) : null;
-  return { total: team.order.length, done, next, bonus, secondsLeft };
+  const now = settings.state === 'paused' && settings.pausedAt ? new Date(settings.pausedAt).getTime() : Date.now();
+  const timed = next && !isFinal && team.current === currentId && team.shownAt;
+  const secondsLeft = timed ? Math.max(0, Math.round((new Date(team.shownAt).getTime() + limit - now) / 1000)) : null;
+  return { total: team.order.length, done, solved, missed, next, isFinal, secondsLeft, durationSeconds: limit / 1000, mainDone, eligible, finalDone, hasFinal: Boolean(final) };
+}
+
+function hms(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return `${h}:${String(m).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function finalRoundOf(t, team, settings) {
+  if (!t.mainDone || t.isFinal) return null;
+  const closed = settings.state === 'ended';
+  if (t.finalDone) {
+    return { status: 'complete', completed: true, closed, message: `You solved the final question in ${hms(team.finalSeconds || 0)} from the start of the hunt. Results are shown when the organisers publish them.` };
+  }
+  if (!t.eligible) {
+    return { status: 'not-qualified', closed, message: `Your team missed ${t.missed} ${t.missed === 1 ? 'clue' : 'clues'}, so you cannot take the final question. Thank you for playing!` };
+  }
+  return { status: 'open', closed, message: 'All clues solved! The final question will appear here as soon as the organisers set it.' };
 }
 
 const RESEND_SECONDS = 60;
-const SENDS_PER_HOUR = 6;
+const EMAILS_PER_DAY = 3;
 const MAX_TRIES = 5;
+const LOCK_MINUTES = 15;
+const DAY_MS = 24 * 3600000;
 
 function hideEmail(email) {
   const [user, domain] = email.split('@');
@@ -89,20 +132,19 @@ async function findTeam(name) {
 
 router.post('/code', async (req, res) => {
   const team = await findTeam(req.body.name);
-  if (!team.email) return res.json({ noEmail: true, minutes: OTP_MINUTES });
+  if (!team.email) return res.json({ noEmail: true });
   const now = Date.now();
+  const valid = team.otpCode && team.otpExpires && new Date(team.otpExpires).getTime() > now;
+  if (valid && !req.body.resend) return res.json({ alreadySent: true, sentTo: hideEmail(team.email), wait: 0 });
   const waited = team.otpSentAt ? Math.floor((now - new Date(team.otpSentAt).getTime()) / 1000) : Infinity;
   if (waited < RESEND_SECONDS) {
     return res.status(429).json({ error: `A code was just sent. You can ask again in ${RESEND_SECONDS - waited} seconds.`, wait: RESEND_SECONDS - waited, sentTo: hideEmail(team.email) });
   }
-  const freshWindow = !team.otpWindowAt || now - new Date(team.otpWindowAt).getTime() > 3600000;
+  const freshWindow = !team.otpWindowAt || now - new Date(team.otpWindowAt).getTime() > DAY_MS;
   const sends = freshWindow ? 0 : team.otpSends || 0;
-  if (sends >= SENDS_PER_HOUR) throw fail(429, 'Too many codes asked for this hour. Check your spam folder, or ask the organisers for your code.');
-  const reuse = team.otpCode && team.otpExpires && new Date(team.otpExpires).getTime() - now > 2 * 60000;
-  const code = reuse ? team.otpCode : newCode();
-  const change = { otpCode: code, otpExpires: new Date(now + OTP_MINUTES * 60000) };
-  if (!reuse) change.otpTries = 0;
-  await Team.updateOne({ _id: team._id }, change);
+  if (sends >= EMAILS_PER_DAY) throw fail(429, 'Your code was already emailed several times today. Check your spam folder, or ask the organisers for your code.');
+  const code = valid ? team.otpCode : newCode();
+  if (!valid) await Team.updateOne({ _id: team._id }, { otpCode: code, otpExpires: new Date(now + OTP_MINUTES * 60000), otpTries: 0 });
   try {
     await sendMail(codeMail(team.email, team.name, code));
   } catch (err) {
@@ -110,22 +152,24 @@ router.post('/code', async (req, res) => {
     return res.status(502).json({ error: 'We could not send the email right now. Try "Resend code" in a minute, or ask the organisers for your code.', sendFailed: true });
   }
   await Team.updateOne({ _id: team._id }, { otpSentAt: new Date(now), otpSends: sends + 1, otpWindowAt: freshWindow ? new Date(now) : team.otpWindowAt });
-  res.json({ sentTo: hideEmail(team.email), wait: RESEND_SECONDS, minutes: OTP_MINUTES });
+  res.json({ sentTo: hideEmail(team.email), wait: RESEND_SECONDS });
 });
 
 router.post('/verify', async (req, res) => {
   const team = await findTeam(req.body.name);
   const code = String(req.body.code || '').replace(/\D/g, '');
   if (!team.otpCode || !team.otpExpires) throw fail(400, 'Please ask for a login code first.');
-  if (new Date(team.otpExpires).getTime() < Date.now()) throw fail(400, 'This code has expired. Ask for a new one.');
-  if ((team.otpTries || 0) >= MAX_TRIES) throw fail(429, 'Too many wrong tries. Ask for a new code.');
+  if (new Date(team.otpExpires).getTime() < Date.now()) throw fail(400, 'This code has expired. Press "Change team" and ask for a new one.');
+  const lockedFor = team.otpTriedAt ? Math.ceil((new Date(team.otpTriedAt).getTime() + LOCK_MINUTES * 60000 - Date.now()) / 60000) : 0;
+  if ((team.otpTries || 0) >= MAX_TRIES && lockedFor > 0) throw fail(429, `Too many wrong tries. Try again in ${lockedFor} ${lockedFor === 1 ? 'minute' : 'minutes'}, or ask the organisers for your code.`);
+  const tries = (team.otpTries || 0) >= MAX_TRIES ? 0 : team.otpTries || 0;
   const right = code.length === 6 && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(team.otpCode));
   if (!right) {
-    await Team.updateOne({ _id: team._id }, { $inc: { otpTries: 1 } });
-    const left = MAX_TRIES - (team.otpTries || 0) - 1;
-    throw fail(400, left > 0 ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong code. Ask for a new code.');
+    await Team.updateOne({ _id: team._id }, { otpTries: tries + 1, otpTriedAt: new Date() });
+    const left = MAX_TRIES - tries - 1;
+    throw fail(400, left > 0 ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` : `Wrong code. Try again in ${LOCK_MINUTES} minutes, or ask the organisers for your code.`);
   }
-  await Team.updateOne({ _id: team._id }, { $unset: { otpCode: '', otpExpires: '' }, otpTries: 0 });
+  if (tries) await Team.updateOne({ _id: team._id }, { otpTries: 0 });
   setCookie(res, 'team', { id: team._id });
   res.json({ name: team.name });
 });
@@ -150,7 +194,7 @@ router.get('/state', async (req, res) => {
   if (settings.published) {
     const rows = await leaderboard();
     const mine = rows.find((r) => String(r.id) === String(req.team._id));
-    if (mine) result = { rank: mine.rank, score: mine.score, solved: mine.solved, teams: rows.length };
+    if (mine) result = { rank: mine.rank, score: mine.score, solved: mine.solved, time: mine.time, status: mine.status, teams: rows.length };
   }
   res.json({
     name: req.team.name,
@@ -165,17 +209,18 @@ router.get('/state', async (req, res) => {
     done: t.done,
     clock: clockOf(settings),
     autoSent: Boolean(req.team.autoSent),
+    finalRound: finalRoundOf(t, req.team, settings),
     draft: q && req.team.draftQuestion === String(q._id) ? { text: req.team.draftText || '', photo: req.team.draftPhoto || '' } : null,
     question: q && {
       id: q._id,
-      number: t.done + 1,
+      number: t.isFinal ? null : t.done + 1,
+      final: t.isFinal,
       text: q.text,
-      points: q.points,
-      answerType: q.answerType,
-      bonus: t.bonus,
-      bonusPoints: settings.bonusPoints,
+      answerType: q.answerType === 'photo' || q.answerType === 'both' ? 'both' : 'text',
+      bonus: false,
       secondsLeft: t.secondsLeft,
-      bonusSeconds: settings.bonusMinutes * 60,
+      durationSeconds: t.durationSeconds,
+      tries: req.team.wrongTries || 0,
       image: q.image,
     },
   });
@@ -202,45 +247,63 @@ router.post('/draft', upload.single('photo'), async (req, res) => {
   res.json({ ok: true, photo: team.draftPhoto });
 });
 
+const CLOSED = 'The game is over. Submissions are now closed.';
+
 router.post('/answer', upload.single('photo'), async (req, res) => {
   const settings = await getSettings();
   if (settings.state === 'paused') throw fail(409, 'The hunt is paused. Your answer is still here, send it again when the hunt resumes.');
-  if (settings.state !== 'live') throw fail(409, 'The hunt has ended.');
+  if (settings.state !== 'live') throw fail(409, CLOSED);
   if (waiting(settings)) throw fail(409, 'The hunt has not started yet. Wait for the organisers to start it.');
   const team = req.team;
   const t = await trail(team, settings);
   const q = t.next;
-  if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Refresh the page.');
-  const text = q.answerType === 'photo' ? '' : String(req.body.answer || '').trim();
-  const savedPhoto = !req.file && team.draftQuestion === String(q._id) ? team.draftPhoto : '';
-  const hasPhoto = q.answerType !== 'text' && (!!req.file || !!savedPhoto);
-  if (q.answerType === 'text' && !text) throw fail(400, 'Please type your answer.');
-  if (q.answerType === 'photo' && !hasPhoto) throw fail(400, 'Please add a photo.');
-  if (q.answerType === 'both' && (!text || !hasPhoto)) throw fail(400, 'This clue needs both a typed answer and a photo.');
-  if (q.answerType === 'any' && !text && !hasPhoto) throw fail(400, 'Please type an answer or add a photo.');
-  const photo = !hasPhoto ? '' : req.file ? await saveImage(req.file) : savedPhoto;
-  if (team.answered.has(String(q._id))) throw fail(409, 'This answer was already sent.');
-  const onTime = t.bonus && t.secondsLeft > 0;
-  team.answered.add(String(q._id));
+  if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Here comes the current one.');
+  if (!t.isFinal && t.secondsLeft === 0) throw fail(409, "Time's up for this clue. Here comes the next one.");
+  const qid = String(q._id);
+  const needsPhoto = q.answerType === 'photo' || q.answerType === 'both';
+  const text = String(req.body.answer || '').trim().slice(0, 500);
+  const savedPhoto = !req.file && team.draftQuestion === qid ? team.draftPhoto : '';
+  if (!text) throw fail(400, needsPhoto ? 'Please type the name of the place too.' : 'Please type your answer.');
+  if (needsPhoto && !req.file && !savedPhoto) throw fail(400, 'Please add a photo.');
+  const photo = req.file ? await saveImage(req.file) : savedPhoto || '';
+  if (team.answered.has(qid)) throw fail(409, 'This answer was already sent.');
+  if (!isCorrect(text, q.answer)) {
+    team.wrongTries = (team.wrongTries || 0) + 1;
+    const change = { wrongTries: team.wrongTries, draftQuestion: qid, draftText: text, draftAt: new Date() };
+    if (photo) change.draftPhoto = photo;
+    Object.assign(team, change);
+    await Team.updateOne({ _id: team._id }, change);
+    throw fail(422, t.isFinal ? 'Not the right answer. Try again.' : 'Not the right answer. Try again – the timer keeps running.');
+  }
+  team.answered.add(qid);
+  team.results.set(qid, 'accepted');
   try {
-    await Answer.create({
-      team: team._id,
-      teamName: team.name,
-      question: q._id,
-      text,
-      photo,
-      bonusEarned: onTime ? settings.bonusPoints : 0,
-      bonusMissed: t.bonus && !onTime,
-    });
+    await Answer.create({ team: team._id, teamName: team.name, question: q._id, text, photo, status: 'accepted', tries: (team.wrongTries || 0) + 1, final: t.isFinal });
   } catch (err) {
     teamsChanged(team._id);
     throw err;
   }
-  const clear = { $unset: { draftQuestion: '', draftAt: '' }, $set: { draftText: '', draftPhoto: '' } };
-  if (t.done + 1 >= t.total) clear.$set.finishedAt = new Date();
-  Object.assign(team, { draftQuestion: null, draftText: '', draftPhoto: '' });
+  const clear = { wrongTries: 0, $unset: { draftQuestion: '', draftAt: '' }, $set: { draftText: '', draftPhoto: '' } };
+  if (!t.isFinal && t.done + 1 >= t.total) clear.$set.finishedAt = new Date();
+  if (t.isFinal) {
+    clear.$set.finalAt = new Date();
+    clear.$set.finalSeconds = clockOf(settings).elapsed;
+    team.finalSeconds = clear.$set.finalSeconds;
+  }
+  Object.assign(team, { draftQuestion: null, draftText: '', draftPhoto: '', wrongTries: 0 });
   await Team.updateOne({ _id: team._id }, clear);
-  res.json({ ok: true, bonusEarned: onTime ? settings.bonusPoints : 0 });
+  answersChanged();
+  res.json({ ok: true, correct: true, final: t.isFinal });
+});
+
+router.post('/skip', async (req, res) => {
+  const settings = await getSettings();
+  if (settings.state !== 'live' || waiting(settings)) throw fail(409, 'You can only skip while the hunt is running.');
+  const team = req.team;
+  const t = await trail(team, settings);
+  if (!t.next || t.isFinal || String(t.next._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Here comes the current one.');
+  await closeClue(team, String(t.next._id), 'skipped');
+  res.json({ ok: true });
 });
 
 module.exports = router;

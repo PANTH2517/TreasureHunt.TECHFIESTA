@@ -26,7 +26,7 @@
       <span class="clock-label">RESULTS ARE OUT</span>
       <div class="result-rank"><span>Your rank</span><b id="result-rank">–</b><small id="result-teams"></small></div>
       <div class="result-stats">
-        <div class="stat">Points<b id="result-score">0</b></div>
+        <div class="stat">Finish time<b id="result-score">–</b></div>
         <div class="stat">Clues solved<b id="result-solved">0</b></div>
       </div>
       <button type="button" id="board-btn">View full leaderboard</button>
@@ -94,6 +94,7 @@
       <div class="saved" id="saved" aria-live="polite"></div>
       <div class="alert error" id="error" hidden></div>
       <button class="full" id="submit">Submit answer</button>
+      <p class="center" style="margin: 12px 0 0"><button type="button" class="link" id="skip" hidden>Skip this clue</button></p>
     </form>
 
     <section class="card final-round" id="final-round" hidden aria-labelledby="final-title">
@@ -163,7 +164,7 @@
   <div class="sent-overlay" id="sent" role="status" hidden>
     <div class="sent-box">
       <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-15"/></svg>
-      <strong>ANSWER SENT</strong>
+      <strong>CORRECT!</strong>
       <span id="sent-text"></span>
     </div>
   </div>
@@ -189,6 +190,8 @@
     let photoSave = null;
     let savedPhoto = '';
     let transitionTimer = null;
+    let timeUpCheck = null;
+    let isFinal = false;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function show(id) {
@@ -334,8 +337,9 @@
       $('result').hidden = !s.result;
       if (s.result) {
         $('result-rank').textContent = `#${s.result.rank}`;
-        $('result-teams').textContent = `out of ${s.result.teams} teams`;
-        $('result-score').textContent = s.result.score;
+        const label = { qualified: ' · Qualified for the finals', standby: ' · Standby', disqualified: ' · Disqualified' }[s.result.status] || '';
+        $('result-teams').textContent = `out of ${s.result.teams} teams${label}`;
+        $('result-score').textContent = Number.isFinite(s.result.time) ? time(s.result.time) : '–';
         $('result-solved').textContent = s.result.solved;
       }
       $('auto-text').hidden = !s.autoSent;
@@ -409,12 +413,6 @@
         return show('final-round');
       }
       if (!s.question) {
-        if (Number.isFinite(s.total) && s.total > 0 && s.done >= s.total) {
-          $('clue-head').hidden = true;
-          questionId = null;
-          renderFinal(null);
-          return show('final-round');
-        }
         $('q-badge').textContent = '✓';
         $('clue-head').classList.remove('bonus');
         $('q-title').textContent = 'TRAIL COMPLETE';
@@ -425,20 +423,21 @@
 
       show('question-form');
       const q = s.question;
-      $('q-badge').textContent = q.number == null ? '' : `#${q.number}`;
+      isFinal = Boolean(q.final);
+      $('skip').hidden = isFinal;
+      $('q-badge').textContent = q.final ? '★' : q.number == null ? '' : `#${q.number}`;
       $('clue-head').classList.toggle('bonus', q.bonus);
-      let title = q.bonus ? 'BONUS CLUE' : 'MAIN HUNT';
-      if (q.number != null) title = q.bonus
-        ? `BONUS CLUE #${q.number}`
-        : `MAIN HUNT · QUESTION ${q.number}${Number.isFinite(s.total) ? ` OF ${s.total}` : ''}`;
+      let title = q.final ? 'FINAL ROUND · COMMON FINAL QUESTION' : 'MAIN HUNT';
+      if (q.number != null) title = `MAIN HUNT · QUESTION ${q.number}${Number.isFinite(s.total) ? ` OF ${s.total}` : ''}`;
       if (q.id === questionId) return;
+      if (q.final) banner('FINAL ROUND UNLOCKED', 'milestone');
       const first = questionId === null;
       questionId = q.id;
       if (!first) transitionQuestion();
       $('q-title').dataset.text = title;
       decode($('q-title'), title);
       if (q.bonus) banner('BONUS CLUE UNLOCKED', 'bonus');
-      const kind = q.bonus ? 'Bonus' : { any: 'Clue', text: 'Text clue', photo: 'Photo clue', both: 'Text + photo clue' }[q.answerType];
+      const kind = q.final ? 'Final question' : { any: 'Clue', text: 'Text clue', photo: 'Photo clue', both: 'Photo clue' }[q.answerType];
       $('q-kind').textContent = kind || '';
       $('q-kind').hidden = !kind;
       $('q-kind').classList.toggle('bonus', q.bonus);
@@ -461,7 +460,7 @@
         any: 'Answer by typing, by uploading a photo, or both.',
         text: 'Type your answer.',
         photo: 'Upload a photo as your answer.',
-        both: 'Type your answer and upload a photo – both are needed.',
+        both: 'Upload the photo and type the name of the place – both are needed.',
       }[q.answerType] || '');
       $('text-box').hidden = q.answerType === 'photo';
       $('photo-box').hidden = q.answerType === 'text';
@@ -502,7 +501,15 @@
         ? left
           ? `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left – answer in time for +${bonus.extra} extra points`
           : `Bonus time is over. You can still answer for the normal ${bonus.points} points.`
-        : `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left for this question`;
+        : left
+          ? `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left for this clue`
+          : "⏱ Time's up for this clue. Loading the next one…";
+      if (!bonus && left === 0 && !timeUpCheck && !sending) {
+        timeUpCheck = setTimeout(async () => {
+          await load();
+          timeUpCheck = null;
+        }, 2500);
+      }
     }
 
     function renderFinal(finalRound) {
@@ -522,10 +529,11 @@
               : 'MAIN HUNT COMPLETE';
       $('final-closed').hidden = !closed;
       $('final-pending').hidden = closed || Boolean(question) || submitted || complete;
+      if (finalRound && finalRound.message) $('final-pending').textContent = finalRound.message;
       $('final-question').hidden = closed || !question || submitted || complete;
       $('final-confirmation').hidden = !submitted && !complete;
       $('final-confirmation').textContent = complete
-        ? 'The final round is complete.'
+        ? (finalRound && finalRound.message) || 'The final round is complete.'
         : 'Your final-round submission was received. Results will be shown when provided by the server.';
       if (!question) {
         finalTimer = null;
@@ -723,9 +731,7 @@
         draftDirty = false;
         setSaved('');
         const next = api('/api/team/state').catch(() => null);
-        await celebrate(result.bonusEarned
-          ? `Sent in time! +${result.bonusEarned} bonus points if the admin accepts it.`
-          : 'The admin will check it. Here comes your next clue.');
+        await celebrate(result.final ? 'Correct! You have solved the final question.' : 'Correct! Here comes your next clue.');
         sending = false;
         await load(await next);
       } catch (err) {
@@ -742,13 +748,30 @@
       $('submit').textContent = 'Submit answer';
     };
 
+    $('skip').onclick = async () => {
+      if (isFinal || !questionId) return;
+      if (!confirm('Skip this clue? Your team will NOT be able to take the final question if you skip any clue.')) return;
+      sending = true;
+      try {
+        await api('/api/team/skip', 'POST', { questionId });
+        localStorage.removeItem(`draft:${questionId}`);
+        draftDirty = false;
+        sending = false;
+        await load();
+      } catch (err) {
+        sending = false;
+        showError(err.message);
+        if (err.status === 409) load();
+      }
+    };
+
     $('board-btn').onclick = async () => {
       await flushDraft();
       location.href = '/leaderboard';
     };
 
     $('logout').onclick = async () => {
-      if (!confirm("Log out? To log back in you will need a new login code from the team leader's email.")) return;
+      if (!confirm("Log out? You can log back in with the same login code from the team leader's email.")) return;
       await flushDraft();
       await api('/api/team/logout', 'POST');
       location.href = '/';

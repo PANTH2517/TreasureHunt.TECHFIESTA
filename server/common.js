@@ -10,7 +10,7 @@ const UPLOADS = path.join(__dirname, '..', 'uploads');
 const SECRET = process.env.JWT_SECRET || 'dev-secret';
 const BOARD_SECONDS = 5;
 
-const OTP_MINUTES = 10;
+const OTP_MINUTES = 24 * 60;
 
 function newCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -170,9 +170,48 @@ async function updateSettings(change) {
 async function getQuestions() {
   if (!memory.questions) {
     const list = await Question.find().sort({ order: 1 }).lean();
-    memory.questions = { list, byId: new Map(list.map((q) => [String(q._id), q])) };
+    memory.questions = {
+      list,
+      main: list.filter((q) => q.role === 'main'),
+      final: list.find((q) => q.role === 'final') || null,
+      byId: new Map(list.map((q) => [String(q._id), q])),
+    };
   }
   return memory.questions;
+}
+
+function normalise(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/^(the|a|an) /, '');
+}
+
+function distance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+function isCorrect(typed, expected) {
+  const options = String(expected || '').split(/[|\n;]/).map(normalise).filter(Boolean);
+  if (!options.length) return true;
+  const guess = normalise(typed);
+  if (!guess) return false;
+  const squash = (s) => s.replace(/ /g, '');
+  return options.some((option) => {
+    if (guess === option || squash(guess) === squash(option)) return true;
+    const allowed = option.length >= 10 ? 2 : option.length >= 5 ? 1 : 0;
+    return allowed > 0 && distance(squash(guess), squash(option)) <= allowed;
+  });
 }
 
 function questionsChanged() {
@@ -183,11 +222,13 @@ function questionsChanged() {
 async function loadTeam(id) {
   const team = await Team.findById(id).lean();
   if (!team) return null;
-  const answers = await Answer.find({ team: team._id }, 'question auto').lean();
+  const answers = await Answer.find({ team: team._id }, 'question auto status').lean();
   team.order = (team.order || []).map(String);
   team.current = team.current ? String(team.current) : null;
   team.draftQuestion = team.draftQuestion ? String(team.draftQuestion) : null;
   team.answered = new Set(answers.map((a) => String(a.question)));
+  team.results = new Map(answers.map((a) => [String(a.question), a.status]));
+  team.wrongTries = team.wrongTries || 0;
   team.autoSent = answers.some((a) => a.auto);
   return team;
 }
@@ -228,50 +269,67 @@ function readCookie(req, name) {
   }
 }
 
+const QUALIFIED = 4;
+const STANDBY = 2;
+
 async function leaderboard() {
   if (memory.board && Date.now() - memory.board.at < BOARD_SECONDS * 1000) return memory.board.rows;
   const [teams, stats] = await Promise.all([
-    Team.find({}, 'name leader mobile email').lean(),
+    Team.find({}, 'name leader mobile email finalSeconds disqualified dqReason dqAt').lean(),
     Answer.aggregate([
-      { $lookup: { from: 'questions', localField: 'question', foreignField: '_id', as: 'q' } },
       {
         $group: {
           _id: '$team',
-          answered: { $sum: 1 },
+          answered: { $sum: { $cond: [{ $ne: ['$final', true] }, 1, 0] } },
           pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
-          solved: { $sum: { $cond: [{ $eq: ['$status', 'accepted'] }, 1, 0] } },
-          score: {
-            $sum: {
-              $cond: [
-                { $eq: ['$status', 'accepted'] },
-                { $add: [{ $ifNull: [{ $arrayElemAt: ['$q.points', 0] }, 0] }, { $ifNull: ['$bonusEarned', 0] }] },
-                0,
-              ],
-            },
-          },
-          last: { $max: '$createdAt' },
+          solved: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'accepted'] }, { $ne: ['$final', true] }] }, 1, 0] } },
+          missed: { $sum: { $cond: [{ $in: ['$status', ['timedout', 'skipped']] }, 1, 0] } },
+          last: { $max: { $cond: [{ $eq: ['$status', 'accepted'] }, '$createdAt', null] } },
         },
       },
     ]),
   ]);
   const byTeam = new Map(stats.map((s) => [String(s._id), s]));
   const rows = teams.map((t) => {
-    const s = byTeam.get(String(t._id)) || { answered: 0, pending: 0, solved: 0, score: 0, last: null };
+    const s = byTeam.get(String(t._id)) || { answered: 0, pending: 0, solved: 0, missed: 0, last: null };
+    const finalDone = Number.isFinite(t.finalSeconds);
     return {
       id: t._id,
       name: t.name,
       leader: t.leader || '',
       mobile: t.mobile || '',
       email: t.email || '',
-      score: s.score,
+      score: s.solved,
       solved: s.solved,
+      missed: s.missed,
       answered: s.answered,
       pending: s.pending,
       last: s.last,
+      finalDone,
+      time: finalDone ? t.finalSeconds : null,
+      disqualified: Boolean(t.disqualified),
+      dqReason: t.dqReason || '',
+      dqAt: t.dqAt || null,
     };
   });
-  rows.sort((a, b) => b.score - a.score || b.solved - a.solved || (a.last || Infinity) - (b.last || Infinity));
-  const ranked = rows.map((r, i) => ({ rank: i + 1, ...r }));
+  rows.sort(
+    (a, b) =>
+      a.disqualified - b.disqualified ||
+      b.finalDone - a.finalDone ||
+      (a.finalDone ? a.time - b.time : 0) ||
+      b.solved - a.solved ||
+      a.missed - b.missed ||
+      (a.last || Infinity) - (b.last || Infinity)
+  );
+  let finishers = 0;
+  const ranked = rows.map((r, i) => {
+    let status = r.disqualified ? 'disqualified' : '';
+    if (!r.disqualified && r.finalDone) {
+      finishers++;
+      status = finishers <= QUALIFIED ? 'qualified' : finishers <= QUALIFIED + STANDBY ? 'standby' : 'finished';
+    }
+    return { rank: i + 1, ...r, status };
+  });
   memory.board = { at: Date.now(), rows: ranked };
   return ranked;
 }
@@ -292,6 +350,7 @@ module.exports = {
   saveAutoAnswers,
   getQuestions,
   questionsChanged,
+  isCorrect,
   getTeam,
   teamsChanged,
   answersChanged,

@@ -127,26 +127,30 @@
       }, 1000);
     }
 
-    async function sendCode() {
+    async function sendCode(resend = false) {
       const name = $('name').value.trim();
       if (!name) {
         $('name').focus();
         throw new Error('Please type your team name.');
       }
       try {
-        const result = await api('/api/team/code', 'POST', { name });
+        const result = await api('/api/team/code', 'POST', { name, resend });
         if (result.noEmail) {
           $('code-sent').textContent = 'Your team has no email saved. Ask the organisers for your login code and type it below.';
           countdown(0);
+        } else if (result.alreadySent) {
+          $('code-sent').innerHTML = 'Your code was already emailed to <strong></strong>. Use the same code. It works all day, even after logging out.';
+          $('code-sent').querySelector('strong').textContent = result.sentTo;
+          countdown(0);
         } else {
-          $('code-sent').innerHTML = `Code sent to <strong></strong>. It works for ${result.minutes} minutes.`;
+          $('code-sent').innerHTML = 'Code sent to <strong></strong>. Keep the email: the same code works all day.';
           $('code-sent').querySelector('strong').textContent = result.sentTo;
           countdown(result.wait);
         }
       } catch (err) {
         const body = err.body || {};
         if (err.status === 429 && body.wait) {
-          $('code-sent').innerHTML = 'A code was already sent to <strong></strong>. Use that one.';
+          $('code-sent').innerHTML = 'The code was just emailed to <strong></strong>. Use that one.';
           $('code-sent').querySelector('strong').textContent = body.sentTo;
           countdown(body.wait);
         } else if (body.sendFailed) {
@@ -174,7 +178,7 @@
       showError('');
       $('resend').disabled = true;
       try {
-        await sendCode();
+        await sendCode(true);
       } catch (err) {
         showError(err.message);
         $('resend').disabled = false;

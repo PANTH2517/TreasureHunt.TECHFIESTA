@@ -38,7 +38,12 @@ router.use((req, res, next) => {
 
 router.get('/status', async (req, res) => {
   const settings = await getSettings();
+  const { main, final } = await getQuestions();
   res.json({
+    questionMinutes: settings.questionMinutes || 15,
+    mainCount: main.length,
+    missingAnswers: [...main, ...(final ? [final] : [])].filter((q) => !String(q.answer || '').trim()).length,
+    final: final ? { id: final._id, text: final.text, answer: final.answer } : null,
     state: settings.state,
     published: settings.published,
     teams: await Team.estimatedDocumentCount(),
@@ -68,6 +73,64 @@ router.post('/clock/start', async (req, res) => {
   await Team.updateMany({}, { $unset: { current: '', shownAt: '', currentBonus: '' } });
   teamsChanged();
   await updateSettings({ clockStart: new Date() });
+  res.json({ ok: true });
+});
+
+router.post('/competition', async (req, res) => {
+  const minutes = Number(req.body.questionMinutes);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) throw fail(400, 'Time per clue must be a whole number of minutes, from 1 to 120.');
+  await updateSettings({ questionMinutes: minutes });
+  res.json({ ok: true });
+});
+
+async function logDecision(action, team, reason) {
+  await updateSettings({ $push: { audit: { at: new Date(), action, team, reason: reason || '' } } });
+}
+
+router.get('/competition', async (req, res) => {
+  const settings = await getSettings();
+  const rows = await leaderboard();
+  res.json({
+    closed: settings.state === 'ended',
+    rows: rows.map((r) => ({
+      id: r.id,
+      rank: r.rank,
+      name: r.name,
+      solved: r.solved,
+      missed: r.missed,
+      answered: r.answered,
+      finalDone: r.finalDone,
+      time: r.time,
+      status: r.status,
+      disqualified: r.disqualified,
+      dqReason: r.dqReason,
+    })),
+    audit: [...(settings.audit || [])].reverse(),
+  });
+});
+
+router.post('/teams/:id/disqualify', async (req, res) => {
+  const reason = String(req.body.reason || '').trim().slice(0, 200);
+  if (!reason) throw fail(400, 'Please type a reason for the disqualification.');
+  const team = await Team.findById(req.params.id, 'name disqualified').lean();
+  if (!team) throw fail(404, 'Team not found.');
+  if (team.disqualified) throw fail(409, 'That team is already disqualified.');
+  const before = new Set((await leaderboard()).filter((r) => r.status === 'qualified').map((r) => String(r.id)));
+  await Team.updateOne({ _id: team._id }, { disqualified: true, dqReason: reason, dqAt: new Date() });
+  teamsChanged(team._id);
+  await logDecision('Disqualified', team.name, reason);
+  const moved = (await leaderboard()).filter((r) => r.status === 'qualified' && !before.has(String(r.id)));
+  for (const r of moved) await logDecision('Promoted from standby', r.name, `Replaces ${team.name}`);
+  res.json({ ok: true, promoted: moved.map((r) => r.name) });
+});
+
+router.post('/teams/:id/reinstate', async (req, res) => {
+  const team = await Team.findById(req.params.id, 'name disqualified').lean();
+  if (!team) throw fail(404, 'Team not found.');
+  if (!team.disqualified) throw fail(409, 'That team is not disqualified.');
+  await Team.updateOne({ _id: team._id }, { disqualified: false, $unset: { dqReason: '', dqAt: '' } });
+  teamsChanged(team._id);
+  await logDecision('Reinstated', team.name, String(req.body.reason || '').trim().slice(0, 200));
   res.json({ ok: true });
 });
 
@@ -119,12 +182,12 @@ router.post('/restart', async (req, res) => {
   await Team.updateMany(
     {},
     {
-      $set: { order: [], draftText: '', draftPhoto: '' },
-      $unset: { current: '', shownAt: '', currentBonus: '', seed: '', finishedAt: '', draftQuestion: '', draftAt: '' },
+      $set: { order: [], draftText: '', draftPhoto: '', wrongTries: 0, disqualified: false },
+      $unset: { current: '', shownAt: '', currentBonus: '', seed: '', finishedAt: '', draftQuestion: '', draftAt: '', finalAt: '', finalSeconds: '', dqReason: '', dqAt: '' },
     }
   );
   teamsChanged();
-  await updateSettings({ state: 'live', published: false, pausedAt: null, clockStart: null, endedAt: null, refreshAt: Date.now() });
+  await updateSettings({ state: 'live', published: false, pausedAt: null, clockStart: null, endedAt: null, refreshAt: Date.now(), audit: [] });
   res.json({ ok: true });
 });
 
@@ -147,24 +210,42 @@ async function questionData(req) {
     answer: String(req.body.answer || '').trim(),
     points,
     answerType: ['text', 'photo', 'both', 'any'].includes(req.body.answerType) ? req.body.answerType : 'any',
+    role: ['main', 'final', 'off'].includes(req.body.role) ? req.body.role : 'off',
   };
   if (req.file) data.image = await saveImage(req.file);
   else if (req.body.removeImage === 'true') data.image = '';
   return data;
 }
 
+async function oneFinal(id, role) {
+  if (role === 'final') await Question.updateMany({ role: 'final', _id: { $ne: id } }, { role: 'off' });
+  questionsChanged();
+  teamsChanged();
+}
+
 router.post('/questions', upload.single('image'), async (req, res) => {
   const data = await questionData(req);
   const last = await Question.findOne().sort({ order: -1 });
-  await Question.create({ ...data, order: last ? last.order + 1 : 1 });
-  questionsChanged();
+  const q = await Question.create({ ...data, order: last ? last.order + 1 : 1 });
+  await oneFinal(q._id, data.role);
   res.json({ ok: true });
 });
 
 router.put('/questions/:id', upload.single('image'), async (req, res) => {
-  await Question.updateOne({ _id: req.params.id }, await questionData(req));
-  questionsChanged();
+  const data = await questionData(req);
+  await Question.updateOne({ _id: req.params.id }, data);
+  await oneFinal(req.params.id, data.role);
   res.json({ ok: true });
+});
+
+router.post('/questions/delete-unused', async (req, res) => {
+  const unused = await Question.find({ role: { $nin: ['main', 'final'] } }, '_id').lean();
+  const ids = unused.map((q) => q._id);
+  await Answer.deleteMany({ question: { $in: ids } });
+  await Question.deleteMany({ _id: { $in: ids } });
+  questionsChanged();
+  teamsChanged();
+  res.json({ deleted: ids.length });
 });
 
 router.delete('/questions/:id', async (req, res) => {
@@ -177,9 +258,9 @@ router.delete('/questions/:id', async (req, res) => {
 
 router.get('/teams', async (req, res) => {
   const rows = [...(await leaderboard())];
-  const total = (await getQuestions()).list.length;
+  const total = (await getQuestions()).main.length;
   rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  res.json(rows.map((r) => ({ id: r.id, name: r.name, leader: r.leader, mobile: r.mobile, email: r.email, score: r.score, answered: r.answered, pending: r.pending, total })));
+  res.json(rows.map((r) => ({ id: r.id, name: r.name, leader: r.leader, mobile: r.mobile, email: r.email, score: r.score, solved: r.solved, missed: r.missed, answered: r.answered, pending: r.pending, status: r.status, total })));
 });
 
 function cleanMobile(value) {
@@ -215,12 +296,10 @@ router.post('/teams/:id/code', async (req, res) => {
   const team = await Team.findById(req.params.id, 'otpCode otpExpires').lean();
   if (!team) throw fail(404, 'Team not found.');
   const now = Date.now();
-  const reuse = team.otpCode && team.otpExpires && new Date(team.otpExpires).getTime() - now > 2 * 60000;
-  const code = reuse ? team.otpCode : newCode();
-  const change = { otpCode: code, otpExpires: new Date(now + OTP_MINUTES * 60000) };
-  if (!reuse) change.otpTries = 0;
-  await Team.updateOne({ _id: team._id }, change);
-  res.json({ code, minutes: OTP_MINUTES });
+  const valid = team.otpCode && team.otpExpires && new Date(team.otpExpires).getTime() > now;
+  const code = valid ? team.otpCode : newCode();
+  if (!valid) await Team.updateOne({ _id: team._id }, { otpCode: code, otpExpires: new Date(now + OTP_MINUTES * 60000), otpTries: 0 });
+  res.json({ code, hours: OTP_MINUTES / 60 });
 });
 
 router.delete('/teams/:id', async (req, res) => {

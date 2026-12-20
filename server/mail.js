@@ -76,14 +76,14 @@ async function sendMail(mail) {
 
 function codeMail(to, teamName, code) {
   const subject = `${code} is your Treasure Hunt login code`;
-  const text = `Hi ${teamName},\n\nYour login code is ${code}\n\nIt works for 10 minutes. If you did not ask for this code, you can ignore this email.\n\nTreasure Hunt`;
+  const text = `Hi ${teamName},\n\nYour login code is ${code}\n\nKeep this email. The same code works for 24 hours, so you can use it again if you log out or change phones. If you did not ask for this code, you can ignore this email.\n\nTreasure Hunt`;
   const html = `<div style="font-family:Segoe UI,Roboto,Arial,sans-serif;background:#05070d;padding:32px 16px">
   <div style="max-width:420px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:28px;color:#e2e8f0">
     <div style="font-weight:900;letter-spacing:2px;color:#67e8f9">TREASURE HUNT</div>
     <p style="margin:18px 0 6px">Hi ${teamName.replace(/[<>&"]/g, '')},</p>
     <p style="margin:0 0 18px;color:#94a3b8">Here is your login code:</p>
     <div style="font:900 34px/1 Consolas,Menlo,monospace;letter-spacing:10px;color:#ffffff;background:#020617;border:1px solid #334155;border-radius:12px;padding:18px;text-align:center">${code}</div>
-    <p style="margin:18px 0 0;color:#94a3b8;font-size:13px">It works for 10 minutes. If you did not ask for this code, you can ignore this email.</p>
+    <p style="margin:18px 0 0;color:#94a3b8;font-size:13px">Keep this email. The same code works for 24 hours, so you can use it again if you log out or change phones. If you did not ask for this code, you can ignore this email.</p>
   </div>
 </div>`;
   return { to, subject, text, html };

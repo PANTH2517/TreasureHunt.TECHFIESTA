@@ -24,7 +24,7 @@
       <p class="muted" id="mine" hidden></p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Rank</th><th>Team</th><th>Solved</th><th>Points</th></tr></thead>
+          <thead><tr><th>Rank</th><th>Team</th><th>Clues solved</th><th>Final time</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -33,6 +33,9 @@
   </main>
   <script type="module">
     import { api, $, esc } from '/api.js';
+
+    const label = { qualified: 'Qualified', standby: 'Standby', disqualified: 'Disqualified' };
+    const clock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : '–');
 
     const data = await api('/api/leaderboard');
     $('not-yet').hidden = data.published;
@@ -44,12 +47,12 @@
     const mine = data.rows.find((r) => r.me);
     if (mine) {
       $('mine').hidden = false;
-      $('mine').textContent = `Your team is #${mine.rank} of ${data.rows.length} with ${mine.score} points. Your row is highlighted.`;
+      $('mine').textContent = `Your team is #${mine.rank} of ${data.rows.length}${label[mine.status] ? ` (${label[mine.status]})` : ''}. Your row is highlighted.`;
     }
     $('rows').innerHTML = data.rows
       .map((r) => {
-        const cls = [r.rank === 1 && r.score > 0 ? 'winner' : '', r.me ? 'me' : ''].join(' ').trim();
-        return `<tr class="${cls}"><td>${r.rank === 1 && r.score > 0 ? '🏆' : r.rank}</td><td>${esc(r.name)}${r.me ? ' <span class="tag">You</span>' : ''}</td><td>${r.solved}</td><td><strong>${r.score}</strong></td></tr>`;
+        const cls = [r.status === 'qualified' ? 'winner' : '', r.me ? 'me' : ''].join(' ').trim();
+        return `<tr class="${cls}"><td>${r.rank}</td><td>${esc(r.name)}${r.me ? ' <span class="tag">You</span>' : ''}${label[r.status] ? ` <span class="tag ${r.status === 'qualified' ? 'accepted' : r.status === 'disqualified' ? 'rejected' : 'pending'}">${label[r.status]}</span>` : ''}</td><td>${r.solved}</td><td><strong>${clock(r.time)}</strong></td></tr>`;
       })
       .join('');
     document.querySelector('tr.me')?.scrollIntoView({ block: 'center' });
