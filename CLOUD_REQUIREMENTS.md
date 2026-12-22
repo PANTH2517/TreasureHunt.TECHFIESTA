@@ -1,50 +1,80 @@
 # TECHFIESTA Treasure Hunt – Cloud requirements
 
-**Event size:** 250 teams playing at the same time, for about 4–5 hours.
+**Event size:** 250 teams playing at the same time, for about 4–5 hours (main round, then a top-4 final round).
 **App:** Node.js website plus a MongoDB database. Teams upload photos for 7 of the 15 clues.
 **Domain:** not included in this list.
+**Goal:** the smallest paid setup that runs the event smoothly, with no lag, no sleep and no crash.
 
-## Recommended specs (one server)
+## 1. What to buy
 
-| Item | Minimum | Recommended |
-|---|---|---|
-| CPU | 1 vCPU | **2 vCPU** |
-| RAM | 1 GB | **2–4 GB** |
-| Disk (server) | 10 GB SSD | **20–30 GB SSD** |
-| Database storage | 512 MB | **1–2 GB** (the real data is under 100 MB) |
-| Photo storage | 1 GB | **2–5 GB** (about 2,000 photos of about 250 KB each) |
-| Bandwidth for the event | 10 GB | **20 GB** |
-| Number of servers | 1 | **1** (the app must run as a single instance) |
-| Uptime needed | During the event | Event week, with no sleep or auto-shutdown |
+| # | Service | Plan | Specs | Purpose | Approx. cost |
+|---|---|---|---|---|---|
+| 1 | **Render** (Singapore region) | **Standard** web service | 1 CPU, 2 GB RAM, never sleeps | Website and server | about $25 / month |
+| 2 | **MongoDB Atlas** (Mumbai region) | **Flex** cluster | 5 GB storage, up to 500 operations a second, daily backups | Database (teams, answers, scores) | about $8–30 / month (billed by use) |
+| 3 | **Cloudinary** | Free plan | about 25 GB | Photo storage | Free |
+| 4 | **Brevo** | Free plan, with Gmail as backup | 300 emails a day (Gmail adds about 500 more) | Login code emails | Free |
+| | | | | **Total for one month** | **about $35–55 (about ₹3,000–4,600)** |
 
-## Software and access needed
+Prices are approximate list prices in USD and can change. Check each site when buying. Render and Atlas bill monthly and can be cancelled after the event, so only the event month needs to be paid for.
+
+**Payment needed:** a college credit or debit card for Render and MongoDB Atlas. The other two are free.
+
+## 2. Why this is enough
+
+- **The 250-team load test already passed** on a server half this size (0.5 CPU, 512 MB). Render Standard gives 2× the CPU and 4× the memory, so it has room to spare.
+- The app runs as **one server** and keeps the live game in memory, so the database gets few requests. Atlas Flex handles that easily and adds daily backups that the free M0 plan does not have.
+- Each team gets **one login code for the whole day**, so 250 teams need about 250 emails. Brevo free (300 a day) plus Gmail as backup covers that.
+- All photos together are about 0.5 GB (about 2,000 photos of about 250 KB each), far under Cloudinary's free 25 GB.
+
+## 3. Specs summary
+
+| Item | Needed |
+|---|---|
+| Server CPU | 1 vCPU |
+| Server RAM | 2 GB |
+| Number of servers | 1 (the app must run as a single instance) |
+| Database storage | 5 GB (the real data is under 100 MB), with daily backups |
+| Photo storage | 5 GB |
+| Bandwidth for the event | 20 GB |
+| Emails | about 250 on the event day |
+| HTTPS / SSL | included free with Render |
+| Uptime | event week, with no sleep or auto-shutdown |
+
+## 4. Do not go lower than this
+
+| Cheaper choice | Problem |
+|---|---|
+| Render Free | Sleeps after 15 minutes, the first visit then takes about a minute, and it has only 512 MB RAM. |
+| Render Starter (0.5 CPU, 512 MB, about $7) | Passed the load test, but with no spare memory. A spike of photo uploads could slow it down or restart it mid-event. |
+| Atlas free M0 | Works, but is shared with other users and has no backups. If data is lost, the scores are gone. |
+
+## 5. Software used
 
 | Item | Detail |
 |---|---|
-| Operating system (if a VM) | Ubuntu 22.04 or 24.04 LTS |
 | Runtime | Node.js 22 |
-| Database | MongoDB 7 (managed MongoDB Atlas, or installed on the same VM) |
-| Network | Public IP, ports 80 and 443 open, HTTPS/SSL certificate |
-| Access for the tech team | SSH or a dashboard login, and the ability to set environment variables (passwords and keys) |
-| Email | Brevo free plan (300 emails a day) is enough: one login email per team, about 250 in total |
+| Database | MongoDB 7 (managed, on MongoDB Atlas) |
+| Code | GitHub repository, auto-deployed by Render |
+| Secrets the tech team must be able to set | admin password, login-token secret, database link, Cloudinary key, Brevo key, Gmail app password |
 
-## Option A – Managed services (easiest, what the app runs on now)
+## 6. Access the tech team needs
 
-| Service | Plan | Purpose |
-|---|---|---|
-| Render (Singapore region) | **Standard** (1 CPU, 2 GB) or Starter (0.5 CPU, 512 MB) | Website and server |
-| MongoDB Atlas (Mumbai or Singapore) | Free M0 (512 MB) is enough; Flex for extra safety | Database |
-| Cloudinary | Free plan (about 25 GB) | Photo storage |
-| Brevo + Gmail | Free | Login code emails |
+- A login (or team invite) on **Render**, **MongoDB Atlas**, **Cloudinary** and **Brevo**, created with a college email address.
+- Permission to set environment variables (secrets) on Render.
+- Access to the GitHub repository for deploys.
+- The accounts ready **at least 1 week before the event**, so the 250-team load test can be run again on the paid setup.
 
-Only the Render plan needs payment, for the event month. Everything else works on free plans.
+## 7. Alternative: one cloud server (AWS / Azure / GCP)
 
-## Option B – One cloud VM (AWS / Azure / GCP / DigitalOcean)
+Only if the college already has an AWS, Azure or Google Cloud account it prefers to use.
 
-| Item | Example |
+| Item | Minimum |
 |---|---|
-| VM | 2 vCPU, 4 GB RAM, 30 GB SSD (for example AWS t3.medium or a 4 GB DigitalOcean droplet), in the Mumbai region |
-| Database | MongoDB on the same VM, or MongoDB Atlas free M0 |
-| Photos | Cloudinary free plan, or 5 GB of object storage (for example S3) |
-| Extras | Static/elastic public IP and an SSL certificate (free with Let's Encrypt) |
+| Server (VM) | 2 vCPU, 2 GB RAM, 20 GB SSD, Ubuntu 22.04 or 24.04, Mumbai region (for example AWS t3.small, about $15–20 / month) |
+| Network | Static public IP, ports 80 and 443 open, SSL certificate (free with Let's Encrypt) |
+| Database | MongoDB Atlas Flex as above |
+| Photos | Cloudinary free plan |
+| Email | Brevo free plan, with Gmail as backup |
+| Access | SSH login for the tech team |
 
+This needs more setup and upkeep by the tech team than the Render option.
