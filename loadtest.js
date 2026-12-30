@@ -43,6 +43,7 @@ async function main() {
     throw new Error(`The hunt must be "Not started" with 0 answers. Found ${found}. Press "Restart hunt" in Admin first. Nothing was changed.`);
   }
   const oldMinutes = status.huntMinutes;
+  const answerFor = new Map((await call('adminQuestions', '/api/admin/questions', {}, admin)).body.map((q) => [q._id, String(q.answer || 'test').split('|')[0].trim()]));
 
   for (let i = 1; i <= TEAMS; i++) {
     await call('createTeam', '/api/admin/teams', json({ name: `Load Team ${i}`, leader: `Load Leader ${i}`, mobile: `90000${String(i).padStart(5, '0')}`, email: `load${i}@example.com` }), admin);
@@ -87,6 +88,7 @@ async function main() {
 
     const end = Date.now() + MINUTES * 60000;
     let answers = 0;
+    let tasks = 0;
     const team = async (cookie) => {
       await sleep(Math.random() * 15000);
       let nextAnswer = Date.now() + 45000 + Math.random() * 60000;
@@ -94,6 +96,14 @@ async function main() {
       while (Date.now() < end) {
         const { body } = await call('teamState', '/api/team/state', {}, cookie);
         const q = body.question;
+        if (q && q.kind === 'task') {
+          const form = new FormData();
+          form.append('file', photo, 'photo.jpg');
+          const r = await call('teamTask', '/api/team/task', { method: 'POST', body: form }, cookie);
+          if (r.res && r.res.ok) tasks++;
+          await sleep(15000);
+          continue;
+        }
         if (q && Date.now() >= nextDraft) {
           const draft = new FormData();
           draft.append('questionId', q.id);
@@ -104,7 +114,7 @@ async function main() {
         if (q && Date.now() >= nextAnswer) {
           const form = new FormData();
           form.append('questionId', q.id);
-          form.append('answer', 'test answer');
+          form.append('answer', answerFor.get(q.id) || 'test');
           if (q.answerType !== 'text') form.append('photo', photo, 'photo.jpg');
           const r = await call('teamAnswer', '/api/team/answer', { method: 'POST', body: form }, cookie);
           if (r.res && r.res.ok) answers++;
@@ -117,14 +127,14 @@ async function main() {
     const adminLoop = async () => {
       while (Date.now() < end) {
         await call('adminStatus', '/api/admin/status', {}, admin);
-        await call('adminTeams', '/api/admin/teams', {}, admin);
+        await call('adminTasks', '/api/admin/tasks', {}, admin);
         await sleep(10000);
       }
     };
     const progress = setInterval(() => console.log(`  …running, ${answers} answers so far`), 60000);
     await Promise.all([...cookies.filter(Boolean).map(team), adminLoop(), adminLoop()]);
     clearInterval(progress);
-    console.log(`Answers accepted: ${answers}`);
+    console.log(`Answers accepted: ${answers}. Location tasks sent: ${tasks}`);
   } finally {
     await cleanup();
   }

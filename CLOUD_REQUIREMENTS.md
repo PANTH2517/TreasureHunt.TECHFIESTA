@@ -1,7 +1,7 @@
 # TECHFIESTA Treasure Hunt – Cloud requirements
 
-**Event size:** 250 teams playing at the same time, for about 4–5 hours (main round, then a top-4 final round).
-**App:** Node.js website plus a MongoDB database. Teams upload photos for 7 of the 15 clues.
+**Event size:** about 100 teams playing at the same time, in 3 rounds, for about 4–5 hours. Sized to handle up to 250 teams.
+**App:** Node.js website plus a MongoDB database. Teams upload a photo for each Round 1 clue, and one photo or short video for their location task.
 **Domain:** not included in this list.
 **Goal:** the smallest paid setup that runs the event smoothly, with no lag, no sleep and no crash.
 
@@ -21,10 +21,10 @@ Prices are approximate list prices in USD and can change. Check each site when b
 
 ## 2. Why this is enough
 
-- **The 250-team load test already passed** on a server half this size (0.5 CPU, 512 MB). Render Standard gives 2× the CPU and 4× the memory, so it has room to spare.
+- **A 250-team load test ran on Render's free plan (0.1 CPU, 512 MB)** with no crashes and no lost answers, but it was slow: answers took about 2 seconds, and logins 10–17 seconds when everyone logged in at once. Render Standard has 10× that CPU and 4× the memory. That test was before video uploads, so it should be run again on the paid plan.
 - The app runs as **one server** and keeps the live game in memory, so the database gets few requests. Atlas Flex handles that easily and adds daily backups that the free M0 plan does not have.
-- Each team gets **one login code for the whole day**, so 250 teams need about 250 emails. Brevo free (300 a day) plus Gmail as backup covers that.
-- All photos together are about 0.5 GB (about 2,000 photos of about 250 KB each), far under Cloudinary's free 25 GB.
+- Each team gets **one login code for the whole day**, so 100 teams need about 100 emails (250 teams: about 250). Brevo free (300 a day) plus Gmail as backup covers that.
+- Photos are about 250 KB each and videos at most 40 MB, so 100 teams need at most about 4–5 GB, under Cloudinary's free 25 GB (storage and viewing together).
 
 ## 3. Specs summary
 
@@ -36,7 +36,7 @@ Prices are approximate list prices in USD and can change. Check each site when b
 | Database storage | 5 GB (the real data is under 100 MB), with daily backups |
 | Photo storage | 5 GB |
 | Bandwidth for the event | 20 GB |
-| Emails | about 250 on the event day |
+| Emails | about 100 on the event day |
 | HTTPS / SSL | included free with Render |
 | Uptime | event week, with no sleep or auto-shutdown |
 
@@ -45,7 +45,7 @@ Prices are approximate list prices in USD and can change. Check each site when b
 | Cheaper choice | Problem |
 |---|---|
 | Render Free | Sleeps after 15 minutes, the first visit then takes about a minute, and it has only 512 MB RAM. |
-| Render Starter (0.5 CPU, 512 MB, about $7) | Passed the load test, but with no spare memory. A spike of photo uploads could slow it down or restart it mid-event. |
+| Render Starter (0.5 CPU, 512 MB, about $7) | Not load tested. It has little spare memory, so a spike of uploads could slow it down or restart it mid-event. |
 | Atlas free M0 | Works, but is shared with other users and has no backups. If data is lost, the scores are gone. |
 
 ## 5. Software used
@@ -62,7 +62,7 @@ Prices are approximate list prices in USD and can change. Check each site when b
 - A login (or team invite) on **Render**, **MongoDB Atlas**, **Cloudinary** and **Brevo**, created with a college email address.
 - Permission to set environment variables (secrets) on Render.
 - Access to the GitHub repository for deploys.
-- The accounts ready **at least 1 week before the event**, so the 250-team load test can be run again on the paid setup.
+- The accounts ready **at least 1 week before the event**, so a load test can be run on the paid setup.
 
 ## 7. Alternative: one cloud server (AWS / Azure / GCP)
 

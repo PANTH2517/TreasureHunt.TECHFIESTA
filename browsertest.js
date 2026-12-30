@@ -49,6 +49,10 @@ async function main() {
     throw new Error(`The hunt must be "Not started" with 0 answers. Found ${found}. Press "Restart hunt" in Admin first. Nothing was changed.`);
   }
   const oldMinutes = status.huntMinutes;
+  const questions = (await api('/api/admin/questions', {}, admin)).body;
+  const first = (q) => String((q && q.answer) || 'test').split('|')[0].trim();
+  const answerFor = new Map(questions.map((q) => [q._id, first(q)]));
+  const answerByText = new Map(questions.map((q) => [q.text.replace(/\s+/g, ' ').trim(), first(q)]));
 
   for (let i = 1; i <= BOTS; i++) {
     await api('/api/admin/teams', { method: 'POST', body: JSON.stringify({ name: `Bot Team ${i}`, leader: `Bot Leader ${i}`, mobile: `80000${String(i).padStart(5, '0')}`, email: `bot${i}@example.com` }) }, admin);
@@ -126,7 +130,8 @@ async function main() {
         const code = (await api(`/api/admin/teams/${row.id}/code`, { method: 'POST' }, admin)).body.code;
         t = performance.now();
         await page.fill('#code', code);
-        await page.waitForURL('**/play', { timeout: 30000 });
+        await page.waitForURL('**/lobby', { timeout: 30000 });
+        await page.goto(BASE + '/play');
         await page.waitForSelector('#waiting:not([hidden]), #question-form:not([hidden])', { timeout: 30000 });
         note('Code typed → team screen', performance.now() - t);
 
@@ -147,11 +152,21 @@ async function main() {
             await sleep(2000);
             continue;
           }
+          if (await page.$('#media-box:not([hidden])')) {
+            t = performance.now();
+            await page.setInputFiles('#media', { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo });
+            await page.click('#submit');
+            const done = await page.waitForSelector('#stage:not([hidden])', { timeout: 30000 }).catch(() => null);
+            if (done) note('Task sent → waiting screen', performance.now() - t);
+            else await shot('Task was not sent within 30 s');
+            nextAnswer = Date.now() + 30000;
+            continue;
+          }
           const title = await page.textContent('#q-title');
           const how = await page.textContent('#how');
           const needPhoto = /Upload a photo as your answer|both are needed/.test(how);
           const needText = !/Upload a photo as your answer/.test(how);
-          if (needText) await page.fill('#answer', `bot answer ${n}`);
+          if (needText) await page.fill('#answer', answerByText.get((await page.textContent('#q-text')).replace(/\s+/g, ' ').trim()) || 'test');
           if (needPhoto) {
             t = performance.now();
             await page.setInputFiles('#photo', { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo });
@@ -185,7 +200,7 @@ async function main() {
             .waitForFunction((old) => {
               const done = document.getElementById('decrypt').textContent.includes('DECRYPTED');
               const title = document.getElementById('q-title').textContent;
-              return (done && title !== old) || !document.getElementById('finished').hidden || !document.getElementById('ended').hidden;
+              return (done && title !== old) || !document.getElementById('stage').hidden || !document.getElementById('ended').hidden;
             }, title, { timeout: 30000 })
             .catch(() => null);
           if (moved) note('Submit → next clue decrypted', performance.now() - t);
@@ -205,6 +220,13 @@ async function main() {
       let nextDraft = Date.now() + 20000 + Math.random() * 20000;
       while (Date.now() < end) {
         const q = (await timed('Light bots: clue check', '/api/team/state', {}, cookie)).body.question;
+        if (q && q.kind === 'task') {
+          const form = new FormData();
+          form.append('file', photoBlob, 'photo.jpg');
+          await timed('Light bots: task sent', '/api/team/task', { method: 'POST', body: form }, cookie);
+          await sleep(15000);
+          continue;
+        }
         if (q && Date.now() >= nextDraft) {
           const draft = new FormData();
           draft.append('questionId', q.id);
@@ -215,7 +237,7 @@ async function main() {
         if (q && Date.now() >= nextAnswer) {
           const form = new FormData();
           form.append('questionId', q.id);
-          form.append('answer', 'test answer');
+          form.append('answer', answerFor.get(q.id) || 'test');
           if (q.answerType !== 'text') form.append('photo', photoBlob, 'photo.jpg');
           const r = await timed('Light bots: answer sent', '/api/team/answer', { method: 'POST', body: form }, cookie);
           if (r.res && r.res.ok) lightAnswers++;
@@ -228,7 +250,7 @@ async function main() {
     const adminScreen = async () => {
       while (Date.now() < end) {
         await timed('Admin screen refresh', '/api/admin/status', {}, admin);
-        await timed('Admin screen refresh', '/api/admin/teams', {}, admin);
+        await timed('Admin screen refresh', '/api/admin/tasks', {}, admin);
         await sleep(10000);
       }
     };

@@ -2650,84 +2650,47 @@ body.team-page.transitioning main > .hero.pop {
   .admin-page .competition-panel h3 { max-width: 60%; }
 }
 
-.team-page .final-round {
-  grid-column: 1 / -1;
-  min-width: 0;
-  border-color: rgba(167, 139, 250, 0.42);
-  background:
-    radial-gradient(ellipse at 92% 0, rgba(34, 211, 238, 0.1), transparent 44%),
-    radial-gradient(ellipse at 8% 100%, rgba(139, 92, 246, 0.15), transparent 48%),
-    linear-gradient(145deg, rgba(18, 20, 42, 0.97), rgba(7, 10, 22, 0.98));
-}
-.final-round-heading { margin-bottom: 20px; }
-.final-round-kicker,
-.final-question-label {
-  color: #a5f3fc;
-  font: 700 0.72rem var(--mono);
-  letter-spacing: 0.14em;
-}
-.final-round-heading h2 {
-  margin: 8px 0 4px;
-  color: #e9d5ff;
-  font: 700 clamp(1.45rem, 3vw, 2rem) var(--display);
-}
-.final-round-heading .muted { margin: 0; }
-.final-pending {
-  max-width: 680px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgba(5, 6, 11, 0.35);
-  line-height: 1.65;
-}
-.final-closed-message {
-  padding: 16px;
-  border: 1px solid rgba(251, 113, 133, 0.48);
-  border-radius: 12px;
-  color: #fecdd3;
-  background: rgba(136, 19, 55, 0.2);
-  line-height: 1.6;
-}
-.final-round.closed { border-color: rgba(251, 113, 133, 0.44); }
-.final-question-label { margin-top: 22px; }
-.final-question-text {
-  margin: 14px 0 20px;
-  color: var(--text);
-  font-size: clamp(1.08rem, 2vw, 1.3rem);
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-.final-answer-controls {
-  max-width: 720px;
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-}
-.final-answer-controls textarea,
-.final-answer-controls input[type="file"] {
-  width: 100%;
-  min-height: 52px;
-  margin-top: 8px;
-  padding: 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  color: var(--text-2);
-  background: rgba(5, 6, 11, 0.55);
-}
-.final-answer-controls textarea {
-  min-height: 120px;
-  resize: vertical;
-}
-.final-answer-controls :disabled { opacity: 0.65; }
-.final-answer-controls .muted { line-height: 1.6; }
-.final-answer-controls #final-submit { min-height: 54px; }
-.final-confirmation { margin-top: 16px; }
-.final-timer { max-width: 520px; }
+.team-page main > .drops { grid-column: 1 / -1; }
+.drops { min-width: 0; border-color: rgba(192, 38, 211, 0.4); background: radial-gradient(ellipse at 92% 0, rgba(192, 38, 211, 0.12), transparent 50%), linear-gradient(145deg, rgba(18, 20, 42, 0.97), rgba(7, 10, 22, 0.98)); }
+.drop { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.drop > p { margin: 10px 0 0; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.drop input { flex: 1; min-width: 0; }
+.stage { text-align: center; }
+.stage-message { max-width: 620px; margin: 6px 0 0; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; color: var(--text-2); }
+.station { width: min(100%, 620px); margin-top: 22px; padding: 18px; border: 1px solid rgba(34, 211, 238, 0.35); border-radius: 14px; background: rgba(5, 6, 11, 0.4); }
+.station .tag { font-size: 1rem; }
+.station-name { display: block; font: 700 clamp(1.35rem, 5vw, 1.9rem) var(--display); color: #a5f3fc; }
+.station-route { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 6px; counter-reset: stop; text-align: left; }
+.station-route li { counter-increment: stop; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); }
+.station-route li::before { content: counter(stop) '. '; }
+.station-route li.on { color: #cffafe; border-color: rgba(34, 211, 238, 0.6); background: rgba(8, 145, 178, 0.16); font-weight: 700; }
+.station-route li.done { text-decoration: line-through; opacity: 0.65; }
+.media-preview { display: block; max-width: 100%; max-height: 320px; margin: 12px auto 0; border-radius: 10px; }
+.media-preview[hidden] { display: none; }
 
-@media (max-width: 480px) {
-  .team-page .final-round { padding: 18px 15px; }
-  .final-round-heading { margin-bottom: 16px; }
-  .final-pending,
-  .final-closed-message { padding: 14px; }
-  .final-answer-controls textarea { min-height: 128px; }
-}
+.next-step { margin-bottom: 18px; padding: 16px; border: 1px solid rgba(34, 211, 238, 0.4); border-radius: 14px; background: rgba(8, 145, 178, 0.08); }
+.next-step h3 { margin: 0 0 6px; }
+.step-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.step-list li { padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; font: 600 0.74rem var(--mono); color: var(--muted); }
+.step-list li.done { color: var(--green-light); border-color: rgba(16, 185, 129, 0.4); }
+.step-list li.on { color: #cffafe; border-color: rgba(34, 211, 238, 0.7); background: rgba(8, 145, 178, 0.2); }
+.score-table input { width: 74px; min-width: 0; padding: 8px; text-align: center; }
+.score-table input.saved { border-color: rgba(16, 185, 129, 0.7); }
+.score-table input.bad { border-color: rgba(244, 63, 94, 0.8); }
+.score-table td.here { background: rgba(8, 145, 178, 0.16); }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 14px; }
+.task-grid .answer { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.task-grid video.photo, .task-grid img.photo { width: 100%; height: 220px; object-fit: contain; background: #05060b; }
+.podium { display: grid; gap: 10px; margin-top: 12px; }
+.podium div { padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: 12px; font: 700 1.1rem var(--display); overflow-wrap: anywhere; }
+.podium .first { font-size: 1.5rem; border-color: rgba(251, 191, 36, 0.6); background: rgba(251, 191, 36, 0.1); }
+.location-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.location-grid h3 { margin: 8px 0; font-size: 1rem; }
+.location-grid ol { margin: 0; padding-left: 26px; line-height: 1.8; overflow-wrap: anywhere; }
+.location-grid li.me { color: #a5f3fc; font-weight: 700; }
+.location-grid li.out { text-decoration: line-through; opacity: 0.6; }
+.admin-page td button { white-space: nowrap; word-break: normal; overflow-wrap: normal; flex: none; }
+.admin-page td:first-child { overflow-wrap: normal; word-break: normal; }
+.admin-page .competition-panel h3 { margin: 0 0 8px; padding: 0; border: 0; max-width: none; }
+.admin-page .competition-panel form > button { margin-top: 14px; }
+.leaderboard-page table { min-width: 0; }

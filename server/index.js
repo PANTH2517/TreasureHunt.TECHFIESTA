@@ -4,8 +4,9 @@ const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const cookieParser = require('cookie-parser');
-const { Team, Question } = require('./models');
-const { UPLOADS, getSettings, leaderboard, cloudinary, readCookie } = require('./common');
+const { Team, Question, Drop } = require('./models');
+const hunt = require('./hunt');
+const { UPLOADS, getSettings, updateSettings, reached, leaderboard, cloudinary, readCookie } = require('./common');
 const { mailServices } = require('./mail');
 
 fs.mkdirSync(UPLOADS, { recursive: true });
@@ -29,13 +30,17 @@ app.get('/api/health', (req, res) => {
 
 app.get('/api/leaderboard', async (req, res) => {
   const settings = await getSettings();
-  const rows = settings.published ? await leaderboard() : [];
   const me = readCookie(req, 'team');
+  const show = { r1: settings.published && reached(settings, 'ready2'), r2: settings.published && reached(settings, 'ready3'), r3: settings.published && reached(settings, 'treasure') };
+  const rows = show.r1 ? await leaderboard() : [];
+  const mine = (r) => Boolean(me && String(r.id) === String(me.id));
   res.json({
-    published: settings.published,
+    published: show.r1,
     loggedIn: Boolean(me),
-    finalStarted: Boolean(settings.finalStartedAt),
-    rows: rows.map((r) => ({ rank: r.rank, name: r.name, score: r.score, solved: r.solved, time: r.time, finalTime: r.finalTime, place: settings.finalStartedAt ? r.place : null, status: r.status, me: Boolean(me && String(r.id) === String(me.id)) })),
+    locations: settings.locations,
+    round1: rows.filter((r) => r.group).sort((a, b) => a.location - b.location || a.sentAt - b.sentAt).map((r) => ({ name: r.name, location: r.location, time: r.time, disqualified: r.disqualified, me: mine(r) })),
+    round2: show.r2 ? rows.filter((r) => r.rank2).sort((a, b) => a.rank2 - b.rank2).map((r) => ({ name: r.name, rank: r.rank2, points: r.total, finalist: r.finalist, me: mine(r) })) : null,
+    final: show.r3 ? rows.filter((r) => r.place).sort((a, b) => a.place - b.place).map((r) => ({ name: r.name, place: r.place, me: mine(r) })) : null,
   });
 });
 
@@ -81,28 +86,20 @@ async function start(uri) {
       await Team.create({ name: t.name, nameKey: t.name.toLowerCase(), leader: t.leader, mobile: t.mobile, email: t.email });
     }
   }
-  if (!(await Question.exists({}))) {
-    await Question.insertMany(require('./questions').map((q, i) => ({ ...q, order: i + 1 })).filter((q) => q.role));
-  } else if (!(await Question.exists({ role: { $exists: true } }))) {
-    const picks = require('./questions');
-    for (const q of await Question.find({}, 'order').lean()) {
-      const pick = picks[q.order - 1];
-      const change = { role: (pick && pick.role) || 'off' };
-      if (pick && pick.role) change.answerType = pick.answerType;
-      await Question.updateOne({ _id: q._id }, change);
-    }
-    console.log('Picked the 15 main clues and the final clue from server/questions.js. Change them in Admin → View Questions.');
+  if (!(await Question.exists({ location: { $gt: 0 } }))) {
+    const old = await Question.updateMany({ role: { $in: ['main', 'final'] } }, { role: 'off' });
+    const last = await Question.findOne().sort({ order: -1 }).lean();
+    const from = last ? last.order : 0;
+    await Question.insertMany([...hunt.clues, ...hunt.tasks, ...hunt.finals].map((q, i) => ({ points: 10, ...q, order: from + i + 1 })));
+    if (!(await Drop.exists({}))) await Drop.insertMany(hunt.drops);
+    console.log(`Added the 3-round draft clues, tasks and mystery clues from server/hunt.js.${old.modifiedCount ? ` ${old.modifiedCount} clues of the old format are now "Not used".` : ''}`);
   }
-  const seeds = require('./questions');
-  let filled = 0;
-  for (const q of await Question.find({ $or: [{ answer: '' }, { answer: { $exists: false } }] }, 'order text').lean()) {
-    const seed = seeds[q.order - 1];
-    const same = (a) => String(a || '').replace(/\s+/g, ' ').trim();
-    if (!seed || !seed.answer || same(seed.text) !== same(q.text)) continue;
-    await Question.updateOne({ _id: q._id }, { answer: seed.answer });
-    filled++;
+  const settings = await getSettings();
+  if (!settings.locations.length) {
+    const change = { locations: hunt.locations, stations: hunt.stations, mystery: hunt.mystery, treasure: hunt.treasure };
+    if (settings.phase === 'waiting' && settings.clockStart) Object.assign(change, { clockStart: null, mainClosedAt: null, finalStartedAt: null, endedAt: null, pausedAt: null, state: 'live', published: false });
+    await updateSettings(change);
   }
-  if (filled) console.log(`Added expected answers from server/questions.js to ${filled} clues that had none.`);
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(`Treasure Hunt running at http://localhost:${port}`));
   setInterval(() => getSettings().catch((err) => console.error(err)), 5000);

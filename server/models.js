@@ -23,7 +23,12 @@ const Team = mongoose.model(
     disqualified: { type: Boolean, default: false },
     dqReason: String,
     dqAt: Date,
-    order: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],
+    location: Number,
+    path: Number,
+    group: Number,
+    scores: mongoose.Schema.Types.Mixed,
+    bonus: [{ drop: String, points: Number, _id: false }],
+    place: Number,
     current: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
     shownAt: Date,
     currentBonus: { type: Boolean, default: false },
@@ -45,7 +50,10 @@ const Question = mongoose.model(
     points: { type: Number, default: 10 },
     answerType: { type: String, enum: ['text', 'photo', 'both', 'any'], default: 'any' },
     image: { type: String, default: '' },
-    role: { type: String, enum: ['main', 'final', 'off'], default: 'off' },
+    role: { type: String, enum: ['main', 'task', 'final', 'off'], default: 'off' },
+    location: { type: Number, default: 0 },
+    path: { type: Number, default: 0 },
+    step: { type: Number, default: 0 },
   })
 );
 
@@ -62,6 +70,10 @@ const answerSchema = new mongoose.Schema(
     status: { type: String, enum: ['pending', 'accepted', 'rejected', 'timedout', 'skipped'], default: 'pending' },
     tries: { type: Number, default: 0 },
     final: { type: Boolean, default: false },
+    task: { type: Boolean, default: false },
+    video: { type: Boolean, default: false },
+    note: { type: String, default: '' },
+    sentAt: Date,
   },
   { timestamps: true }
 );
@@ -79,14 +91,38 @@ const Settings = mongoose.model(
     bonusEvery: { type: Number, default: 10 },
     bonusPoints: { type: Number, default: 5 },
     bonusMinutes: { type: Number, default: 5 },
-    huntMinutes: { type: Number, default: 240 },
+    huntMinutes: { type: Number, default: 90 },
     questionMinutes: { type: Number, default: 15 },
     audit: [{ at: Date, action: String, team: String, reason: String, _id: false }],
     clockStart: Date,
     endedAt: Date,
     mainClosedAt: Date,
     finalStartedAt: Date,
+    phase: { type: String, default: 'waiting' },
+    locations: [String],
+    stations: [{ name: String, about: String, _id: false }],
+    perLocation: { type: Number, default: 10 },
+    finalists: { type: Number, default: 10 },
+    stationMinutes: { type: Number, default: 7 },
+    rotation: { type: Number, default: 0 },
+    rotationAt: Date,
+    mystery: { type: String, default: '' },
+    treasure: { type: String, default: '' },
   })
 );
 
-module.exports = { Team, Question, Answer, Settings };
+const Drop = mongoose.model(
+  'Drop',
+  new mongoose.Schema(
+    {
+      kind: { type: String, enum: ['hint', 'bonus'], default: 'hint' },
+      text: { type: String, required: true },
+      answer: { type: String, default: '' },
+      points: { type: Number, default: 0 },
+      releaseAt: Date,
+    },
+    { timestamps: true }
+  )
+);
+
+module.exports = { Team, Question, Answer, Settings, Drop };

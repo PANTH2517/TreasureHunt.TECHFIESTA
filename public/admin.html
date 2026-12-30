@@ -21,9 +21,12 @@
   <main class="wide">
     <nav class="tabs">
       <button data-tab="hunt" class="on">Hunt</button>
+      <button data-tab="tasks">Task Check<span class="count" id="pending-count" hidden></span></button>
+      <button data-tab="scores">Round 2 Points</button>
+      <button data-tab="drops">Mystery Clues</button>
       <button data-tab="add">Add Question</button>
       <button data-tab="questions">View Questions</button>
-      <button data-tab="teams">Teams<span class="count" id="pending-count" hidden></span></button>
+      <button data-tab="teams">Teams</button>
       <button data-tab="results">Results</button>
       <button data-tab="users">Team Management</button>
     </nav>
@@ -34,18 +37,28 @@
         <div class="stat">Status<b id="state"></b></div>
         <div class="stat">Teams<b id="team-count"></b></div>
         <div class="stat">Answers<b id="answer-count"></b></div>
-        <div class="stat">Waiting for review<b id="pending-stat"></b></div>
+        <div class="stat">Tasks to check<b id="pending-stat"></b></div>
+      </div>
+      <div class="next-step">
+        <ol class="step-list" id="steps"></ol>
+        <h3 id="next-title"></h3>
+        <p class="muted" id="next-help"></p>
+        <div class="row">
+          <button class="green" type="button" id="next"></button>
+          <button class="light" type="button" id="rotate" hidden></button>
+        </div>
+        <div class="alert error" id="c-warn" hidden></div>
       </div>
       <div class="row">
-        <button class="green" id="pause"></button>
+        <button class="light" id="pause"></button>
         <button class="light" id="refresh">Refresh all team screens</button>
-        <button class="red" id="end">End hunt</button>
         <button id="publish"></button>
+        <button class="red" id="end">End hunt early</button>
         <button class="red" id="restart">Restart hunt (testing)</button>
       </div>
-      <p class="muted">Pause stops teams from sending answers and freezes the clue timers and the hunt clock. Refresh reloads every team's page (use it if screens are stuck or after changing clues).</p>
+      <p class="muted">Pause stops answers and freezes every timer. Refresh reloads every team's page. Publish shows the results of each round on the leaderboard page once that round's teams are announced.</p>
 
-      <h3 style="margin-top: 22px">Main round clock</h3>
+      <h3 style="margin-top: 22px">Round 1 clock</h3>
       <div class="stats">
         <div class="stat">Clock<b id="clock-state">–</b></div>
         <div class="stat">Time done<b id="clock-done">–</b></div>
@@ -54,129 +67,94 @@
       </div>
       <form class="row" id="clock-form" style="align-items: flex-end">
         <div style="flex: 1; min-width: 180px">
-          <label for="hunt-minutes">Main round length (minutes)</label>
+          <label for="hunt-minutes">Round 1 length (minutes)</label>
           <input id="hunt-minutes" type="number" min="1" max="1440" step="1" required>
         </div>
         <button class="light">Save length</button>
       </form>
       <div class="alert error" id="clock-error" hidden></div>
       <div class="alert success" id="clock-done-msg" hidden></div>
-      <p class="muted">Teams can log in before the start, but they see no clue until you press "Start hunt" at the top. This is the time limit for the main round: make it at least the number of main clues × the time per clue. When it runs out, the main round closes by itself (you can also close it early below). You can change the length while the hunt is running.</p>
+      <p class="muted">Teams can log in before the start, but they see no clue until you start Round 1. When this time runs out, Round 1 closes by itself. You can change the length while it is running.</p>
 
-      <div class="competition-dashboard" aria-labelledby="competition-title">
-        <div class="competition-heading">
-          <div>
-            <h2 id="competition-title">Treasure Hunt competition</h2>
-            <p class="muted">Main round: every team plays the same main clues in its own random order, with a time limit per clue, and typed answers are checked automatically. Teams are ranked by clues solved, then by who got there first. The top 4 go to the final round and the next 2 are standby. Final round: you start it, the top 4 get the final clue at the same moment, and whoever solves it fastest is 1st, then 2nd, 3rd and 4th.</p>
-          </div>
-          <span class="competition-status" id="c-round">–</span>
-        </div>
-        <div class="alert error" id="c-warn" hidden></div>
-
+      <div class="competition-dashboard">
         <div class="competition-grid">
-          <section class="competition-panel" aria-labelledby="main-round-title">
-            <div class="competition-panel-heading">
-              <h3 id="main-round-title">Main questions</h3>
-              <span class="competition-tag" id="c-main-tag">–</span>
-            </div>
-            <p class="muted">Choose which clues are main clues in <strong>View Questions</strong> (Use in hunt: Main).</p>
+          <section class="competition-panel">
+            <h3>Rules</h3>
             <form id="c-form">
               <div class="competition-fields">
-                <div>
-                  <label for="competition-main-count">Main question count</label>
-                  <input id="competition-main-count" type="number" readonly>
-                </div>
-                <div>
-                  <label for="competition-question-timer">Time per clue (minutes)</label>
-                  <input id="competition-question-timer" type="number" min="1" max="120" step="1" required>
-                </div>
+                <div><label for="c-minutes">Time per clue (minutes)</label><input id="c-minutes" type="number" min="1" max="120" required></div>
+                <div><label for="c-per">Teams through per location</label><input id="c-per" type="number" min="1" max="200" required></div>
+                <div><label for="c-station">Time per station (minutes)</label><input id="c-station" type="number" min="1" max="60" required></div>
+                <div><label for="c-finalists">Teams in the final</label><input id="c-finalists" type="number" min="1" max="200" required></div>
               </div>
-              <button class="light">Save time per clue</button>
+              <button class="light">Save rules</button>
             </form>
             <div class="alert success" id="c-saved" hidden></div>
           </section>
 
-          <section class="competition-panel" aria-labelledby="final-config-title">
-            <div class="competition-panel-heading">
-              <h3 id="final-config-title">Final clue (top 4 only)</h3>
-              <span class="competition-tag" id="c-final-tag">–</span>
-            </div>
-            <p class="muted">Change it in <strong>View Questions</strong> (Use in hunt: Final). Only one clue can be the final.</p>
-            <label for="competition-final-question">Final question</label>
-            <textarea id="competition-final-question" readonly></textarea>
-            <label for="competition-final-answer">Expected answer (admin only)</label>
-            <input id="competition-final-answer" type="text" readonly>
+          <section class="competition-panel" id="winner-panel">
+            <h3>Winner</h3>
+            <p class="muted">The first team to show the box with the logo to a volunteer is 1st. Pick 2nd and 3rd from their performance and arrival times.</p>
+            <form id="place-form">
+              <label for="p-1">1st place</label><select id="p-1" required></select>
+              <label for="p-2">2nd place</label><select id="p-2"></select>
+              <label for="p-3">3rd place</label><select id="p-3"></select>
+              <button class="green">Save places</button>
+            </form>
+            <div class="alert success" id="p-saved" hidden></div>
           </section>
 
-          <section class="competition-panel" aria-labelledby="final-status-title">
+          <section class="competition-panel competition-wide">
             <div class="competition-panel-heading">
-              <h3 id="final-status-title">Rounds</h3>
-              <span class="competition-state" id="c-state">–</span>
-            </div>
-            <p class="muted">1. <strong>Close main round</strong> when time is up (it also closes by itself when the main round clock runs out). 2. Check the top 4 and disqualify if needed. 3. <strong>Start final round</strong>: the top 4 get the final clue at the same moment. 4. <strong>Close final round</strong> to end the hunt.</p>
-            <div class="row">
-              <button class="red" type="button" id="c-close-main">Close main round</button>
-              <button class="green" type="button" id="c-start-final">Start final round</button>
-              <button class="red" type="button" id="c-close">Close final round</button>
-            </div>
-          </section>
-
-          <section class="competition-panel competition-wide" aria-labelledby="team-progress-title">
-            <div class="competition-panel-heading">
-              <h3 id="team-progress-title">Live team progress</h3>
+              <h3 id="progress-title">Live team progress</h3>
               <span class="competition-tag" id="c-progress-tag">–</span>
             </div>
             <div class="table-wrap">
               <table class="competition-table">
-                <thead>
-                  <tr><th>Rank</th><th>Team</th><th>Main solved</th><th>Current clue</th><th>Main time</th><th>Status</th></tr>
-                </thead>
+                <thead id="c-head"></thead>
                 <tbody id="c-progress"></tbody>
               </table>
             </div>
           </section>
 
-          <section class="competition-panel" aria-labelledby="qualified-title">
-            <div class="competition-panel-heading">
-              <h3 id="qualified-title">Top 4 · final round</h3>
-            </div>
-            <div class="table-wrap">
-              <table class="competition-table">
-                <thead><tr><th>Place</th><th>Team</th><th>Main</th><th>Final time</th></tr></thead>
-                <tbody id="c-qualified"></tbody>
-              </table>
-            </div>
+          <section class="competition-panel">
+            <h3>Disqualify a team</h3>
             <form id="c-dq-form">
-              <label for="competition-disqualify">Disqualify a qualified team</label>
-              <select id="competition-disqualify" required></select>
+              <label for="c-dq-team">Team</label>
+              <select id="c-dq-team" required></select>
               <label for="c-dq-reason">Reason (saved in the decision log)</label>
               <input id="c-dq-reason" maxlength="200" placeholder="e.g. Used outside help" required>
               <button class="red">Disqualify team</button>
             </form>
+            <p class="muted">After Round 1 closes, or after the finalists are announced, the next team moves up by itself.</p>
           </section>
 
-          <section class="competition-panel" aria-labelledby="standby-title">
-            <div class="competition-panel-heading">
-              <h3 id="standby-title">Two standby teams</h3>
-            </div>
-            <div class="table-wrap">
-              <table class="competition-table">
-                <thead><tr><th>Main rank</th><th>Team</th><th>Main</th></tr></thead>
-                <tbody id="c-standby"></tbody>
-              </table>
-            </div>
-            <p class="muted">When a top-4 team is disqualified, the first standby team moves up automatically. If the final round is already running, it gets the final clue straight away.</p>
+          <section class="competition-panel">
+            <h3>Undo a disqualification</h3>
             <form id="c-reinstate-form">
-              <label for="competition-promote">Undo a disqualification</label>
-              <select id="competition-promote" required></select>
+              <label for="c-reinstate-team">Team</label>
+              <select id="c-reinstate-team" required></select>
               <button class="light">Reinstate team</button>
             </form>
           </section>
 
-          <section class="competition-panel competition-wide" aria-labelledby="final-results-title">
-            <div class="competition-panel-heading">
-              <h3 id="final-results-title">Decision log</h3>
-            </div>
+          <section class="competition-panel competition-wide">
+            <h3>Names and messages</h3>
+            <form id="text-form">
+              <div class="competition-fields" id="text-locations"></div>
+              <div id="text-stations"></div>
+              <label for="text-mystery">Mystery message (finalists see it when you announce them)</label>
+              <textarea id="text-mystery" required></textarea>
+              <label for="text-treasure">Final clue (all finalists see it at the same moment)</label>
+              <textarea id="text-treasure" required></textarea>
+              <button class="light">Save names and messages</button>
+            </form>
+            <div class="alert error" id="text-error" hidden></div>
+            <div class="alert success" id="text-saved" hidden></div>
+          </section>
+
+          <section class="competition-panel competition-wide">
+            <h3>Decision log</h3>
             <div class="table-wrap">
               <table class="competition-table">
                 <thead><tr><th>Time</th><th>Action</th><th>Team</th><th>Reason</th></tr></thead>
@@ -186,6 +164,70 @@
           </section>
         </div>
       </div>
+    </section>
+
+    <section class="card" id="tab-tasks" hidden>
+      <div class="row between">
+        <h2>Round 1 task check</h2>
+        <div class="row nowrap">
+          <select id="task-status">
+            <option value="pending">To check</option>
+            <option value="accepted">Accepted</option>
+            <option value="rejected">Rejected</option>
+            <option value="">All</option>
+          </select>
+          <select id="task-location"></select>
+        </div>
+      </div>
+      <p class="muted" id="task-summary"></p>
+      <div class="task-grid" id="task-list"></div>
+    </section>
+
+    <section class="card" id="tab-scores" hidden>
+      <div class="row between">
+        <h2>Round 2 points</h2>
+        <select id="score-group" style="max-width: 200px"></select>
+      </div>
+      <p class="muted" id="score-note"></p>
+      <div class="table-wrap">
+        <table class="score-table">
+          <thead id="score-head"></thead>
+          <tbody id="score-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="tab-drops" hidden>
+      <div class="row between">
+        <h2>Mystery clues</h2>
+        <button class="green" type="button" id="drop-shuffle">Release the rest at random times</button>
+      </div>
+      <p class="muted">Released clues appear on every team's screen during Round 1. An extra hint is only text. A bonus clue has an answer, and each team that solves it gets the points added to its Round 2 total.</p>
+      <div class="alert success" id="drop-done" hidden></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Type</th><th>Clue</th><th>Released</th><th></th></tr></thead>
+          <tbody id="drop-rows"></tbody>
+        </table>
+      </div>
+      <h3 id="drop-heading" style="margin-top: 22px">Add a mystery clue</h3>
+      <form id="drop-form">
+        <label for="d-kind">Type</label>
+        <select id="d-kind"><option value="hint">Extra hint</option><option value="bonus">Bonus points</option></select>
+        <label for="d-text">Clue</label>
+        <textarea id="d-text" required></textarea>
+        <div id="d-bonus" hidden>
+          <label for="d-answer">Expected answer (only you see this)</label>
+          <input id="d-answer" placeholder="e.g. map | a map">
+          <label for="d-points">Points</label>
+          <input id="d-points" type="number" min="1" max="1000" value="5">
+        </div>
+        <div class="alert error" id="d-error" hidden></div>
+        <div class="row" style="margin-top: 14px">
+          <button class="green" id="d-save">Add mystery clue</button>
+          <button class="light" type="button" id="d-cancel" hidden>Cancel editing</button>
+        </div>
+      </form>
     </section>
 
     <section class="card" id="tab-bonus-settings" hidden>
@@ -216,7 +258,7 @@
         <label for="q-text">Clue / question text</label>
         <textarea id="q-text" placeholder="Enter the treasure clue here..." required></textarea>
         <div class="row" style="align-items: flex-start">
-          <div style="flex: 1; min-width: 140px">
+          <div style="flex: 1; min-width: 140px" hidden>
             <label for="q-points">Points</label>
             <input id="q-points" type="number" min="1" value="10" required>
           </div>
@@ -228,15 +270,24 @@
         <p class="muted" style="margin: 4px 0 0">Teams' typed answers are checked against this. Capitals, spaces, punctuation and a small typo are ignored. Separate other accepted answers with |. If it is empty, any typed answer is accepted. For photo clues, put the name of the place.</p>
         <label for="q-role">Use in hunt</label>
         <select id="q-role">
-          <option value="main">Main clue (every team plays it)</option>
-          <option value="final">Final question (only one; replaces the current final)</option>
+          <option value="main">Round 1 path clue</option>
+          <option value="task">Round 1 location task</option>
+          <option value="final">Round 3 clue (finalists only)</option>
           <option value="off">Not used</option>
         </select>
+        <div class="row" style="align-items: flex-start">
+          <div style="flex: 2; min-width: 180px" id="q-location-box"><label for="q-location">Location</label><select id="q-location"></select></div>
+          <div style="flex: 1; min-width: 110px" id="q-path-box"><label for="q-path">Path</label><input id="q-path" type="number" min="1" max="9" value="1"></div>
+          <div style="flex: 1; min-width: 110px" id="q-step-box"><label for="q-step">Clue number</label><input id="q-step" type="number" min="1" max="20" value="1"></div>
+        </div>
+        <p class="muted" id="q-role-help" style="margin: 4px 0 0"></p>
+        <div id="q-type-box">
         <label for="q-type">How teams answer</label>
         <select id="q-type">
           <option value="text">Typed answer</option>
           <option value="both">Photo + typed place name</option>
         </select>
+        </div>
         <label for="q-image">Clue picture (optional)</label>
         <input id="q-image" type="file" accept="image/*">
         <div class="row" id="q-current-image" hidden>
@@ -258,8 +309,9 @@
         <div class="row nowrap">
           <select id="q-filter" style="max-width: 200px">
             <option value="">All clues</option>
-            <option value="main">Main clues</option>
-            <option value="final">Final question</option>
+            <option value="main">Round 1 clues</option>
+            <option value="task">Location tasks</option>
+            <option value="final">Round 3 clues</option>
             <option value="off">Not used</option>
           </select>
           <input id="q-search" placeholder="Search clues…" style="max-width: 280px">
@@ -292,20 +344,12 @@
 
     <section class="card" id="tab-results" hidden>
       <div class="row between">
-        <h2>Final round · Top 4</h2>
+        <h2>Results</h2>
         <button class="small light" id="results-refresh">Refresh</button>
       </div>
-      <p class="muted" id="final-results-note"></p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Place</th><th>Team</th><th>Final time</th><th>Main rank</th></tr></thead>
-          <tbody id="final-results"></tbody>
-        </table>
-      </div>
-      <h2 style="margin-top: 22px">Main round</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Rank</th><th>Team</th><th>Main solved</th><th>Missed</th><th>Main time</th><th>Status</th></tr></thead>
+          <thead><tr><th>#</th><th>Team</th><th>Location</th><th>Round 1 time</th><th>Round 2 points</th><th>Round 2 rank</th><th>Result</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
       </div>
@@ -340,7 +384,7 @@
       </div>
       <div class="table-wrap" style="margin-top: 8px">
         <table>
-          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Email</th><th>Progress</th><th>Solved</th><th></th></tr></thead>
+          <thead><tr><th>Team</th><th>Team leader</th><th>Mobile</th><th>Email</th><th>Location</th><th>Progress</th><th></th></tr></thead>
           <tbody id="teams"></tbody>
         </table>
       </div>
@@ -407,31 +451,80 @@
       }
       const passed = c.running ? Math.floor((Date.now() - c.at) / 1000) : 0;
       const left = Math.max(0, c.left - passed);
-      $('clock-state').textContent = { live: 'Running', paused: 'Paused', ended: 'Ended' }[c.state];
+      const closed = status && !['waiting', 'r1'].includes(status.phase);
+      $('clock-state').textContent = closed ? 'Closed' : { live: 'Running', paused: 'Paused', ended: 'Ended' }[c.state];
       $('clock-done').textContent = hms(Math.min(c.total, c.elapsed + passed));
       $('clock-left').textContent = hms(left);
-      $('clock-ends').textContent = c.state === 'ended' ? 'Done' : c.running ? new Date(Date.now() + left * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Paused';
+      $('clock-ends').textContent = closed ? 'Done' : c.running ? new Date(Date.now() + left * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Paused';
       if (c.running && left === 0 && !c.reloading) {
         c.reloading = true;
         setTimeout(() => refresh(), 6000);
       }
     }
 
+    let status = null;
+
+    const STEPS = [
+      ['waiting', 'Not started', 'Start Round 1', 'Teams are split evenly over the locations and paths, and every team gets its first clue.', 'Start Round 1 now? Every team gets its first clue straight away.'],
+      ['r1', 'Round 1', 'Close Round 1', 'Teams follow their path and send their location task. Check the tasks in Task Check. Release mystery clues in Mystery Clues.', 'Close Round 1 now? Teams can no longer solve clues or send their task. This cannot be undone.'],
+      ['check1', 'Checking tasks', 'Announce Round 2 teams', 'Finish checking the tasks. Announcing splits the teams through into groups and shows each one its first station.', 'Announce the Round 2 teams now? Their list and groups are then fixed.'],
+      ['ready2', 'Round 2 teams out', 'Start Round 2', 'Teams are walking to their first station. Start when everyone is in place.', 'Start Round 2 now? The first station timer starts.'],
+      ['r2', 'Round 2', 'Close Round 2', 'Volunteers enter points in Round 2 Points. Move all groups on when the station time is up.', 'Close Round 2 now?'],
+      ['check2', 'Checking points', 'Announce finalists', 'Check that every team has its points. Announcing shows the finalists the mystery message, and points can no longer be changed.', 'Announce the finalists now? Points can no longer be changed.'],
+      ['ready3', 'Finalists out', 'Start Round 3', 'Finalists are gathering at the starting point. They all get the first final clue at the same moment.', 'Start Round 3 now? All finalists get the first clue.'],
+      ['r3', 'Round 3', 'Release the final clue', 'Finalists are solving the clues to the final location. Release the final clue when they are there.', 'Release the final clue to all finalists now?'],
+      ['treasure', 'Box search', 'End the hunt', 'Teams are searching for the box. Save the places below, then end the hunt.', 'End the hunt now? This cannot be undone.'],
+      ['over', 'Hunt over', '', 'The hunt has ended. You can still correct the places and publish the results.', ''],
+    ];
+
+    function drawNext(s) {
+      const at = STEPS.findIndex((x) => x[0] === s.phase);
+      const step = STEPS[at];
+      $('steps').innerHTML = STEPS.map((x, i) => `<li class="${i === at ? 'on' : i < at ? 'done' : ''}">${x[1]}</li>`).join('');
+      const clock = s.phase === 'r2' ? ` · station ${s.rotation + 1} of ${s.stations.length} · ${s.stationSeconds ? `${Math.floor(s.stationSeconds / 60)}:${String(s.stationSeconds % 60).padStart(2, '0')} left` : 'time is up'}` : '';
+      $('next-title').textContent = (s.state === 'paused' ? 'Paused · ' : '') + step[1] + clock;
+      $('next-help').textContent = step[3];
+      $('next').hidden = !step[2];
+      $('next').textContent = step[2];
+      $('next').disabled = s.state === 'paused';
+      const last = s.rotation >= s.stations.length - 1;
+      $('rotate').hidden = s.phase !== 'r2' || last;
+      $('rotate').disabled = s.state === 'paused';
+      $('rotate').textContent = `Move to station ${s.rotation + 2}`;
+      $('next').className = s.phase === 'r2' && !last ? 'red' : 'green';
+      setAlert('c-warn', s.warnings.join(' '));
+    }
+
+    function drawLocations(names) {
+      const key = JSON.stringify(names);
+      if ($('q-location').dataset.key === key) return;
+      const options = names.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join('');
+      for (const id of ['q-location', 'task-location']) {
+        const value = $(id).value;
+        $(id).innerHTML = (id === 'task-location' ? '<option value="">All locations</option>' : '') + options;
+        if (value) $(id).value = value;
+      }
+      $('q-location').dataset.key = key;
+    }
+
     async function loadStatus() {
       const s = await api('/api/admin/status');
-      $('state').textContent = s.state === 'live' && !s.clock.started ? 'Not started' : { live: 'Running', paused: 'Paused', ended: 'Ended' }[s.state];
+      $('state').textContent = s.phase === 'waiting' ? 'Not started' : { live: 'Running', paused: 'Paused', ended: 'Ended' }[s.state];
       $('team-count').textContent = s.teams;
       $('answer-count').textContent = s.answers;
       $('pending-stat').textContent = s.pending;
       $('pending-count').textContent = s.pending;
       $('pending-count').hidden = !s.pending;
-      const action = s.state === 'paused' ? 'resume' : s.state === 'live' && !s.clock.started ? 'start' : 'pause';
+      const action = s.state === 'paused' ? 'resume' : 'pause';
       $('pause').dataset.action = action;
-      $('pause').textContent = s.state === 'ended' ? 'Hunt ended' : { start: 'Start hunt', pause: 'Pause hunt', resume: 'Resume hunt' }[action];
-      $('pause').disabled = s.state === 'ended';
-      $('end').disabled = s.state === 'ended';
+      $('pause').textContent = action === 'resume' ? 'Resume hunt' : 'Pause hunt';
+      $('pause').disabled = s.phase === 'over' || s.phase === 'waiting';
+      $('end').disabled = s.phase === 'over' || s.phase === 'waiting';
       $('publish').textContent = s.published ? 'Hide results' : 'Publish results';
       $('publish').dataset.published = s.published;
+      status = s;
+      drawNext(s);
+      drawLocations(s.locations);
       adminClock = { ...s.clock, state: s.state, at: Date.now() };
       tickAdminClock();
       if (!clockLoaded) {
@@ -452,8 +545,9 @@
     }
 
     const roleTag = {
-      main: '<span class="tag accepted">Main</span>',
-      final: '<span class="tag bonus">Final</span>',
+      main: '<span class="tag accepted">Round 1</span>',
+      task: '<span class="tag pending">Task</span>',
+      final: '<span class="tag bonus">Round 3</span>',
       off: '<span class="tag">Not used</span>',
     };
 
@@ -461,84 +555,232 @@
       return Number.isFinite(seconds) ? hms(seconds) : '–';
     }
 
-    const statusText = { qualified: 'Top 4', standby: 'Standby', disqualified: 'Disqualified' };
-    const phaseText = { waiting: 'Not started', main: 'Main round running', break: 'Main round closed', final: 'Final round running', over: 'Hunt over' };
+    const taskText = { pending: 'Sent, not checked', accepted: 'Accepted', rejected: 'Rejected' };
 
-    function finalTable(rows, phase) {
-      const top = rows.filter((r) => r.status === 'qualified').sort((a, b) => (a.place || 9) - (b.place || 9) || a.rank - b.rank);
-      const started = phase === 'final' || phase === 'over';
-      return top.map((r) => ({ ...r, shownPlace: started && Number.isFinite(r.finalTime) ? r.place : null, started }));
+    function outcome(r, now) {
+      if (r.disqualified) return '<span class="tag rejected">Disqualified</span>';
+      if (r.place) return `<span class="tag accepted">${['🥇 1st', '🥈 2nd', '🥉 3rd'][r.place - 1]}</span>`;
+      if (r.finalist && now.ready3) return '<span class="tag accepted">Finalist</span>';
+      if (r.finalist) return '<span class="tag pending">In final places</span>';
+      if (r.qualified && now.ready2) return '<span class="tag">Round 2</span>';
+      if (r.qualified) return '<span class="tag accepted">Going through</span>';
+      return '';
     }
 
+    let textsLoaded = false;
+
+    function fillTexts(s) {
+      if (textsLoaded) return;
+      textsLoaded = true;
+      $('text-locations').innerHTML = s.locations.map((n, i) => `<div><label for="loc-${i}">Location ${i + 1}</label><input id="loc-${i}" value="${esc(n)}" maxlength="80" required></div>`).join('');
+      $('text-stations').innerHTML = s.stations.map((x, i) => `<label for="st-${i}">Station ${i + 1}: name and what to do</label><div class="row"><input id="st-${i}" value="${esc(x.name)}" maxlength="60" required style="flex: 1; min-width: 160px"><input id="sta-${i}" aria-label="What to do at station ${i + 1}" value="${esc(x.about)}" maxlength="300" style="flex: 2; min-width: 200px"></div>`).join('');
+      $('text-mystery').value = s.mystery;
+      $('text-treasure').value = s.treasure;
+      $('c-minutes').value = s.questionMinutes;
+      $('c-per').value = s.perLocation;
+      $('c-station').value = s.stationMinutes;
+      $('c-finalists').value = s.finalists;
+    }
+
+    function keep(id, list, empty) {
+      const value = $(id).value;
+      $(id).innerHTML = (empty === null ? '<option value="">–</option>' : list.length ? '' : `<option value="">${empty}</option>`) + list.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+      if (list.some((r) => String(r.id) === value)) $(id).value = value;
+    }
+
+    let placesKey = '';
+
     async function loadCompetition() {
-      const [s, c] = await Promise.all([api('/api/admin/status'), api('/api/admin/competition')]);
-      const phase = c.phase;
-      const warn = [];
-      if (!s.mainCount) warn.push('No main clues are set. Mark clues as "Main" in View Questions.');
-      if (!s.final) warn.push('No final clue is set. Mark one clue as "Final" in View Questions.');
-      if (s.missingAnswers) warn.push(`${s.missingAnswers} main/final ${s.missingAnswers === 1 ? 'clue has' : 'clues have'} no expected answer, so any typed answer is accepted for ${s.missingAnswers === 1 ? 'it' : 'them'}. Add answers in View Questions.`);
-      if (s.huntMinutes < s.mainCount * s.questionMinutes) warn.push(`The main round length (${s.huntMinutes} min) is shorter than ${s.mainCount} clues × ${s.questionMinutes} min, so teams may not reach every clue.`);
-      setAlert('c-warn', warn.join(' '));
-      const finalClock = Number.isFinite(c.finalSeconds) && phase === 'final' ? ` · ${hms(c.finalSeconds)}` : '';
-      $('c-round').textContent = (s.state === 'paused' ? 'Paused · ' : '') + phaseText[phase] + finalClock;
-      $('c-main-tag').textContent = `${s.mainCount} clues`;
-      $('competition-main-count').value = s.mainCount;
-      if (document.activeElement !== $('competition-question-timer')) $('competition-question-timer').value = s.questionMinutes;
-      $('c-final-tag').textContent = s.final ? 'Set' : 'Not set';
-      $('competition-final-question').value = s.final ? s.final.text : '';
-      $('competition-final-answer').value = s.final ? s.final.answer || '(no expected answer – any answer is accepted)' : '';
-      $('c-state').textContent = phaseText[phase];
-      $('c-close-main').disabled = phase !== 'main';
-      $('c-start-final').disabled = phase !== 'break' || s.state !== 'live';
-      $('c-close').disabled = phase === 'over';
+      const s = status;
+      const c = await api('/api/admin/competition');
       const rows = c.rows;
-      $('c-progress-tag').textContent = `${rows.filter((r) => r.solved + r.missed >= s.mainCount && s.mainCount > 0).length} of ${rows.length} finished all clues`;
+      const now = c.reached;
+      fillTexts(s);
+      const final = now.ready3;
+      const second = now.ready2 && !final;
+      const shown = final ? rows.filter((r) => r.finalist || r.place) : second ? rows.filter((r) => r.group) : rows;
+      $('progress-title').textContent = final ? 'Finalists' : second ? 'Round 2 teams' : 'Live team progress';
+      $('c-progress-tag').textContent = final ? `${shown.filter((r) => r.finalTime !== null).length} of ${shown.length} solved all clues` : second ? `${shown.filter((r) => r.scored === r.scores.length).length} of ${shown.length} have all points` : `${rows.filter((r) => r.task).length} of ${rows.length} sent their task`;
+      $('c-head').innerHTML = final
+        ? '<tr><th>Round 2 rank</th><th>Team</th><th>Points</th><th>Final clues</th><th>Solved all after</th><th>Status</th></tr>'
+        : second
+          ? '<tr><th>Rank</th><th>Team</th><th>Group</th><th>Now at</th><th>Points</th><th>Status</th></tr>'
+          : '<tr><th>Team</th><th>Location</th><th>Path</th><th>Clues</th><th>Task</th><th>Sent after</th><th>Status</th></tr>';
       $('c-progress').innerHTML =
-        rows
-          .map((r) => {
-            const done = r.solved + r.missed;
-            const current = phase !== 'main' || done >= s.mainCount ? '–' : `${done + 1} of ${s.mainCount}`;
-            const status = r.status ? `<span class="tag ${r.status === 'qualified' ? 'accepted' : r.status === 'disqualified' ? 'rejected' : 'pending'}">${statusText[r.status]}</span>` : '';
-            return `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.solved} of ${s.mainCount}${r.missed ? ` <span class="muted">(${r.missed} missed)</span>` : ''}</td><td>${current}</td><td>${timeText(r.time)}</td><td>${status}</td></tr>`;
-          })
-          .join('') || '<tr><td class="competition-empty" colspan="6">No teams yet.</td></tr>';
-      const top = finalTable(rows, phase);
-      const standby = rows.filter((r) => r.status === 'standby');
-      $('c-qualified').innerHTML =
-        top.map((r) => `<tr class="${r.shownPlace === 1 ? 'winner' : ''}"><td>${r.shownPlace ? ['🥇', '🥈', '🥉', '4th'][r.shownPlace - 1] : '–'}</td><td>${esc(r.name)}</td><td>#${r.rank} · ${r.solved} solved</td><td>${r.started ? (Number.isFinite(r.finalTime) ? hms(r.finalTime) : 'Playing') : '–'}</td></tr>`).join('') ||
-        '<tr><td class="competition-empty" colspan="4">No team has solved a main clue yet.</td></tr>';
-      $('c-standby').innerHTML =
-        standby.map((r) => `<tr><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.solved} solved · ${timeText(r.time)}</td></tr>`).join('') ||
-        '<tr><td class="competition-empty" colspan="3">No standby teams yet.</td></tr>';
-      const keep = (id, list, empty) => {
-        const value = $(id).value;
-        $(id).innerHTML = list.length ? list.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('') : `<option value="">${empty}</option>`;
-        if (list.some((r) => String(r.id) === value)) $(id).value = value;
-      };
-      keep('competition-disqualify', top, 'No top-4 teams yet');
-      keep('competition-promote', rows.filter((r) => r.disqualified), 'No disqualified teams');
+        shown
+          .map((r) =>
+            final
+              ? `<tr class="${r.place === 1 ? 'winner' : ''}"><td>${r.rank2 || '–'}</td><td>${esc(r.name)}</td><td>${r.total}</td><td>${r.finals} of ${s.finalCount}</td><td>${timeText(r.finalTime)}</td><td>${outcome(r, now)}</td></tr>`
+              : second
+                ? `<tr><td>${r.rank2 || '–'}</td><td>${esc(r.name)}</td><td>${r.group}</td><td>${esc(s.stations[r.station]?.name || '–')}</td><td>${r.total}${r.bonus ? ` <span class="muted">(${r.bonus} bonus)</span>` : ''}</td><td>${outcome(r, now)}</td></tr>`
+                : `<tr><td>${esc(r.name)}</td><td>${esc(r.locationName || '–')}</td><td>${r.path || '–'}</td><td>${r.answered} of ${r.clues}${r.missed ? ` <span class="muted">(${r.missed} timed out)</span>` : ''}</td><td>${taskText[r.task] || '–'}${r.spot ? ` · #${r.spot}` : ''}</td><td>${timeText(r.time)}</td><td>${outcome(r, now)}</td></tr>`
+          )
+          .join('') || '<tr><td class="competition-empty" colspan="7">No teams yet.</td></tr>';
+      keep('c-dq-team', rows.filter((r) => !r.disqualified), 'No teams');
+      keep('c-reinstate-team', rows.filter((r) => r.disqualified), 'No disqualified teams');
+      $('winner-panel').hidden = !now.treasure;
+      if (now.treasure) {
+        const finalists = rows.filter((r) => r.finalist);
+        const saved = rows.filter((r) => r.place).map((r) => `${r.place}${r.id}`).sort().join();
+        for (const n of [1, 2, 3]) keep(`p-${n}`, finalists, null);
+        if (saved !== placesKey) {
+          placesKey = saved;
+          for (const n of [1, 2, 3]) $(`p-${n}`).value = rows.find((r) => r.place === n)?.id || '';
+        }
+      }
       $('c-audit').innerHTML =
-        c.audit.map((a) => `<tr><td>${new Date(a.at).toLocaleTimeString()}</td><td>${esc(a.action)}</td><td>${esc(a.team)}</td><td>${esc(a.reason || '')}</td></tr>`).join('') ||
+        c.audit.map((x) => `<tr><td>${new Date(x.at).toLocaleTimeString()}</td><td>${esc(x.action)}</td><td>${esc(x.team)}</td><td>${esc(x.reason || '')}</td></tr>`).join('') ||
         '<tr><td class="competition-empty" colspan="4">No decisions yet.</td></tr>';
+    }
+
+    let tasks = null;
+    let tasksDrawn = '';
+
+    function drawTasks() {
+      if (!tasks) return;
+      const want = $('task-status').value;
+      const place = Number($('task-location').value);
+      const list = tasks.tasks.filter((x) => (!want || x.status === want) && (!place || x.location === place));
+      const through = tasks.locations.map((n, i) => `${n}: ${tasks.tasks.filter((x) => x.location === i + 1 && x.spot && x.spot <= tasks.perLocation).length} of ${tasks.perLocation}`);
+      $('task-summary').textContent = `Accepted so far – ${through.join(' · ')}. ${tasks.open ? 'Places go by when the team sent the task, not by when you check it.' : 'Tasks can no longer be changed.'}`;
+      const key = JSON.stringify([list, tasks.open]);
+      if (key === tasksDrawn) return;
+      tasksDrawn = key;
+      $('task-list').innerHTML =
+        list
+          .map((x) => {
+            const src = x.video && x.photo.includes('res.cloudinary.com') ? x.photo.replace(/\.\w+$/, '.mp4') : x.photo;
+            return `<div class="answer">
+              <div class="row between"><strong>${esc(x.team)}</strong><span class="muted">${new Date(x.sentAt).toLocaleTimeString()}</span></div>
+              <p style="margin: 6px 0"><span class="tag">${esc(tasks.locations[x.location - 1] || '')}</span> <span class="tag ${x.status}">${taskText[x.status]}${x.spot ? ` · #${x.spot}` : ''}</span>${x.tries > 1 ? ` <span class="tag">Try ${x.tries}</span>` : ''}${x.disqualified ? ' <span class="tag rejected">Disqualified</span>' : ''}</p>
+              ${x.video ? `<video class="photo" src="${esc(src)}" controls preload="metadata" playsinline></video>` : `<a href="${esc(x.photo)}" target="_blank" rel="noopener"><img class="photo" src="${esc(x.photo)}" loading="lazy" alt="Task photo from ${esc(x.team)}"></a>`}
+              ${x.note ? `<p class="muted">Reason: ${esc(x.note)}</p>` : ''}
+              ${tasks.open ? `<div class="row" style="margin-top: 12px">
+                <button class="small green" data-task="${x.id}" data-sent="${x.sentAt}" data-status="accepted" ${x.status === 'accepted' ? 'disabled' : ''}>Accept ✓</button>
+                <button class="small red" data-task="${x.id}" data-sent="${x.sentAt}" data-status="rejected" ${x.status === 'rejected' ? 'disabled' : ''}>Reject ✕</button>
+              </div>` : ''}
+            </div>`;
+          })
+          .join('') || `<p class="muted">${want === 'pending' ? 'No tasks to check right now.' : 'No tasks here yet.'}</p>`;
+    }
+
+    async function loadTasks() {
+      tasks = await api('/api/admin/tasks');
+      drawTasks();
+    }
+
+    let scoreRows = [];
+
+    function drawScores() {
+      const s = status;
+      const open = ['ready2', 'r2', 'check2'].includes(s.phase);
+      const teamsIn = scoreRows.filter((r) => r.group);
+      $('score-note').textContent = !teamsIn.length
+        ? 'The Round 2 teams appear here once you announce them in the Hunt tab.'
+        : open
+          ? 'Type the points and press Tab or Enter: they are saved straight away. The highlighted box is where the group is now. Enter 0 if a team missed a station. Rank by total, then by who finished Round 1 first.'
+          : 'The finalists are announced, so points can no longer be changed.';
+      const groups = [...new Set(teamsIn.map((r) => r.group))].sort((x, y) => x - y);
+      const value = $('score-group').value;
+      $('score-group').innerHTML = '<option value="">All groups</option>' + groups.map((g) => `<option value="${g}">Group ${g}</option>`).join('');
+      if (groups.includes(Number(value))) $('score-group').value = value;
+      const group = Number($('score-group').value);
+      if ($('score-rows').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+        for (const r of teamsIn) {
+          const total = $(`total-${r.id}`);
+          if (total) total.textContent = r.total;
+          const rank = $(`rank-${r.id}`);
+          if (rank) rank.textContent = r.rank2 || '–';
+        }
+        return;
+      }
+      $('score-head').innerHTML = teamsIn.length ? `<tr><th>Group</th><th>Team</th>${s.stations.map((x) => `<th>${esc(x.name)}</th>`).join('')}<th>Bonus</th><th>Total</th><th>Rank</th></tr>` : '';
+      $('score-rows').innerHTML = teamsIn
+        .filter((r) => !group || r.group === group)
+        .sort((x, y) => x.group - y.group || x.name.localeCompare(y.name, undefined, { numeric: true }))
+        .map((r) => `<tr><td>${r.group}</td><td>${esc(r.name)}${r.disqualified ? ' <span class="tag rejected">Out</span>' : ''}</td>${r.scores.map((p, i) => `<td class="${s.phase === 'r2' && r.station === i ? 'here' : ''}"><input type="number" min="0" max="1000" step="1" inputmode="numeric" aria-label="${esc(r.name)}, ${esc(s.stations[i].name)}" data-score="${r.id}" data-station="${i}" value="${p ?? ''}" ${open ? '' : 'disabled'}></td>`).join('')}<td>${r.bonus}</td><td><strong id="total-${r.id}">${r.total}</strong></td><td id="rank-${r.id}">${r.rank2 || '–'}</td></tr>`)
+        .join('');
+    }
+
+    async function loadScores() {
+      scoreRows = (await api('/api/admin/competition')).rows;
+      drawScores();
+    }
+
+    let drops = [];
+    let dropEditing = null;
+
+    function resetDrop() {
+      dropEditing = null;
+      $('drop-form').reset();
+      $('d-bonus').hidden = true;
+      $('drop-heading').textContent = 'Add a mystery clue';
+      $('d-save').textContent = 'Add mystery clue';
+      $('d-cancel').hidden = true;
+      setAlert('d-error', '');
+    }
+
+    async function loadDrops() {
+      drops = await api('/api/admin/drops');
+      const running = status.phase === 'r1' && status.state === 'live';
+      $('drop-shuffle').disabled = !running;
+      $('drop-rows').innerHTML =
+        drops
+          .map((d) => {
+            const at = d.releaseAt && new Date(d.releaseAt);
+            const out = at && at <= new Date();
+            const time = at && at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return `<tr><td>${d.kind === 'bonus' ? `<span class="tag bonus">Bonus · ${d.points}</span>` : '<span class="tag">Hint</span>'}</td>
+              <td style="white-space: pre-line">${esc(d.text)}${d.answer ? `<div class="muted">Answer: ${esc(d.answer)}</div>` : ''}</td>
+              <td>${out ? `At ${time}${d.kind === 'bonus' ? ` · ${d.solved} solved` : ''}` : at ? `Will appear at ${time}` : 'Not yet'}</td>
+              <td><div class="row nowrap">
+                ${out ? '' : `<button class="small green" data-release="${d._id}" ${running ? '' : 'disabled'}>Release now</button>`}
+                <button class="small light" data-drop-edit="${d._id}">Edit</button>
+                <button class="small red" data-drop-delete="${d._id}">Delete</button>
+              </div></td></tr>`;
+          })
+          .join('') || '<tr><td colspan="4" class="muted">No mystery clues yet.</td></tr>';
+    }
+
+    function where(q) {
+      const place = status.locations[q.location - 1] || '';
+      if (q.role === 'main') return `${place} · path ${q.path} · clue ${q.step}`;
+      if (q.role === 'task') return place;
+      if (q.role === 'final') return `Clue ${q.step}`;
+      return '';
+    }
+
+    function drawRole() {
+      const role = $('q-role').value;
+      $('q-location-box').hidden = role !== 'main' && role !== 'task';
+      $('q-path-box').hidden = role !== 'main';
+      $('q-step-box').hidden = role !== 'main' && role !== 'final';
+      $('q-type-box').hidden = role === 'task';
+      $('q-role-help').textContent = {
+        main: 'Teams on this path solve its clues in order. The last clue of a path should lead to the location.',
+        task: 'Each location has one task. Saving this replaces the current task there. Teams send a photo or video, and you check it in Task Check.',
+        final: 'All finalists get the same clues in this order.',
+        off: '',
+      }[role];
     }
 
     function drawQuestions() {
       const term = $('q-search').value.trim().toLowerCase();
       const role = $('q-filter').value;
-      const main = questions.filter((q) => q.role === 'main');
-      const final = questions.filter((q) => q.role === 'final');
-      const missing = [...main, ...final].filter((q) => !(q.answer || '').trim()).length;
-      $('q-summary').textContent = `Main clues: ${main.length} · Final question: ${final.length ? 'set' : 'not set'} · Not used: ${questions.length - main.length - final.length}${missing ? ` · ${missing} main/final ${missing === 1 ? 'clue has' : 'clues have'} no expected answer` : ''}`;
+      const count = (r) => questions.filter((q) => (q.role || 'off') === r).length;
+      $('q-summary').textContent = `Round 1: ${count('main')} clues on ${status.pathCount} paths, ${count('task')} location tasks · Round 3: ${count('final')} clues · Not used: ${count('off')}`;
+      const sorted = questions
+        .map((q, i) => ({ q, i }))
+        .sort((x, y) => ['main', 'task', 'final', 'off'].indexOf(x.q.role || 'off') - ['main', 'task', 'final', 'off'].indexOf(y.q.role || 'off') || x.q.location - y.q.location || x.q.path - y.q.path || x.q.step - y.q.step || x.i - y.i);
       $('questions').innerHTML =
-        questions
-          .map((q, i) => ({ q, i }))
+        sorted
           .filter(({ q }) => (!term || q.text.toLowerCase().includes(term)) && (!role || (q.role || 'off') === role))
           .map(
             ({ q, i }) => `<tr id="row-${q._id}">
               <td>${i + 1}</td>
               <td style="white-space: pre-line">${esc(q.text)}${q.answer ? `<div class="muted">Answer: ${esc(q.answer)}</div>` : ''}</td>
-              <td>${roleTag[q.role || 'off']}${(q.role === 'main' || q.role === 'final') && !(q.answer || '').trim() ? '<div class="muted">No expected answer</div>' : ''}</td>
-              <td>${questionType(q)}</td>
+              <td>${roleTag[q.role || 'off']}<div class="muted">${esc(where(q))}</div>${(q.role === 'main' || q.role === 'final') && !(q.answer || '').trim() ? '<div class="muted">No expected answer</div>' : ''}</td>
+              <td>${q.role === 'task' ? '<span class="tag">Photo or video</span>' : questionType(q)}</td>
               <td><div class="row nowrap">
                 <button class="small light" data-edit="${q._id}">Edit</button>
                 <button class="small red" data-delete="${q._id}">Delete</button>
@@ -566,7 +808,7 @@
           .map(
             (t) => `<button data-team="${t.id}" class="${t.id === selectedTeam ? 'on' : ''}">
               <span style="text-align: left">${esc(t.name)}${t.leader ? `<small style="display: block; font-weight: 600; opacity: 0.8">👤 ${esc(t.leader)}</small>` : ''}${t.mobile ? `<small style="display: block; font-weight: 600; opacity: 0.8">📞 ${esc(t.mobile)}</small>` : ''}</span>
-              <span>${t.solved} solved${t.missed ? ` · ${t.missed} missed` : ''}</span>
+              <span>${t.answered} of ${t.total}${t.task ? ' · task' : ''}</span>
             </button>`
           )
           .join('') || '<p class="muted">No teams found.</p>';
@@ -589,7 +831,7 @@
             return `<div class="answer">
               <div class="row between">
                 <span><span class="tag ${a.status === 'accepted' ? 'accepted' : a.status === 'pending' ? 'pending' : 'rejected'}">${{ accepted: 'Correct', rejected: 'Rejected', pending: 'Not checked', timedout: 'Time ran out', skipped: 'Skipped' }[a.status] || a.status}</span>
-                  ${a.final ? '<span class="tag bonus">Final question</span>' : ''}
+                  ${a.final ? '<span class="tag bonus">Round 3</span>' : ''}${a.task ? '<span class="tag">Location task</span>' : ''}
                   ${a.tries > 1 ? `<span class="tag">${a.tries} tries</span>` : ''}
                   ${a.auto ? '<span class="tag pending">Unsent when the hunt ended</span>' : ''}</span>
                 <span class="muted">${new Date(a.createdAt).toLocaleTimeString()}</span>
@@ -597,11 +839,8 @@
               <p style="white-space: pre-line; margin: 10px 0 6px"><strong>Clue:</strong> ${esc(q.text)}</p>
               ${q.answer ? `<div class="hint">Expected: ${esc(q.answer)}</div>` : ''}
               <p style="margin: 6px 0"><strong>Team's answer:</strong> ${a.text ? esc(a.text) : '<span class="muted">(no text)</span>'}</p>
-              ${a.photo ? `<a href="${a.photo}" target="_blank"><img class="photo" src="${a.photo}" alt="Team photo"></a>` : ''}
-              <div class="row" style="margin-top: 12px">
-                <button class="small green" data-answer="${a._id}" data-status="accepted" ${a.status === 'accepted' ? 'disabled' : ''}>Accept ✓</button>
-                <button class="small red" data-answer="${a._id}" data-status="rejected" ${a.status === 'rejected' ? 'disabled' : ''}>Reject ✕</button>
-              </div>
+              ${a.photo ? (a.video ? `<p><a href="${a.photo}" target="_blank" rel="noopener">Open the video</a></p>` : `<a href="${a.photo}" target="_blank" rel="noopener"><img class="photo" src="${a.photo}" alt="Team photo"></a>`) : ''}
+              ${a.task ? '<p class="muted">Accept or reject this in Task Check.</p>' : ''}
             </div>`;
           })
           .join('') || '<p class="muted">This team has not sent any answers yet.</p>';
@@ -627,8 +866,8 @@
                 <td>${t.leader ? esc(t.leader) : '<span class="muted">Not set</span>'}</td>
                 <td>${t.mobile ? `<a href="tel:${esc(t.mobile)}">${esc(t.mobile)}</a>` : '<span class="muted">Not set</span>'}</td>
                 <td>${t.email ? esc(t.email) : '<span class="tag pending">Missing – cannot log in</span>'}</td>
-                <td>${t.answered} of ${t.total}</td>
-                <td>${t.solved}${t.status ? ` <span class="tag ${t.status === 'qualified' ? 'accepted' : 'pending'}">${statusText[t.status]}</span>` : ''}</td>
+                <td>${t.locationName ? `${esc(t.locationName)} · path ${t.path}` : '<span class="muted">At the start</span>'}</td>
+                <td>${t.disqualified ? '<span class="tag rejected">Disqualified</span>' : t.total ? `${t.answered} of ${t.total} clues${t.task ? ` · task ${t.task}` : ''}` : '–'}</td>
                 <td><div class="row nowrap">
                   <button class="small light" data-leader="${t.id}" data-name="${esc(t.name)}" data-current="${esc(t.leader)}" data-mobile="${esc(t.mobile)}" data-email="${esc(t.email)}">Edit leader</button>
                   <button class="small light" data-code="${t.id}" data-name="${esc(t.name)}">Show login code</button>
@@ -640,25 +879,11 @@
     }
 
     async function loadResults() {
-      const [rows, st] = await Promise.all([api('/api/admin/leaderboard'), api('/api/admin/status')]);
-      const top = finalTable(rows, st.phase);
-      $('final-results-note').textContent = top.length && top[0].started ? 'Places go by who solved the final clue fastest, timed from when you started the final round.' : 'The top 4 teams from the main round, so far. Places appear once you start the final round and teams solve it.';
-      $('final-results').innerHTML =
-        top.map((r) => `<tr class="${r.shownPlace === 1 ? 'winner' : ''}"><td>${r.shownPlace ? ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'][r.shownPlace - 1] : '–'}</td><td>${esc(r.name)}</td><td>${r.started ? (Number.isFinite(r.finalTime) ? hms(r.finalTime) : 'Not solved yet') : '–'}</td><td>#${r.rank}</td></tr>`).join('') ||
-        '<tr><td colspan="4" class="muted">No team has solved a main clue yet.</td></tr>';
+      const c = await api('/api/admin/competition');
       $('results').innerHTML =
-        rows
-          .map(
-            (r) => `<tr class="${r.status === 'qualified' ? 'winner' : ''}">
-              <td>${r.rank}</td>
-              <td>${esc(r.name)}</td>
-              <td><strong>${r.solved}</strong></td>
-              <td>${r.missed}</td>
-              <td>${timeText(r.time)}</td>
-              <td>${r.status ? `<span class="tag ${r.status === 'qualified' ? 'accepted' : r.status === 'disqualified' ? 'rejected' : 'pending'}">${statusText[r.status]}</span>` : ''}</td>
-            </tr>`
-          )
-          .join('') || '<tr><td colspan="6" class="muted">No teams yet.</td></tr>';
+        c.rows
+          .map((r) => `<tr class="${r.place === 1 ? 'winner' : ''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${esc(r.locationName || '–')}</td><td>${r.task === 'accepted' ? timeText(r.time) : '–'}</td><td>${r.group ? r.total : '–'}</td><td>${r.rank2 ? `#${r.rank2}` : '–'}</td><td>${outcome(r, c.reached)}</td></tr>`)
+          .join('') || '<tr><td colspan="7" class="muted">No teams yet.</td></tr>';
     }
 
     function refresh() {
@@ -666,6 +891,9 @@
         await loadStatus();
         if (tab === 'hunt') await loadCompetition();
         if (tab === 'questions') await loadQuestions();
+        if (tab === 'tasks') await loadTasks();
+        if (tab === 'scores') await loadScores();
+        if (tab === 'drops') await loadDrops();
         if (tab === 'teams' || tab === 'users') await loadTeams();
         if (tab === 'results') await loadResults();
       });
@@ -675,8 +903,9 @@
       editingId = null;
       $('q-form').reset();
       $('q-points').value = 10;
-      $('q-role').value = 'off';
-      $('q-type').value = 'text';
+      $('q-role').value = 'main';
+      $('q-type').value = 'both';
+      drawRole();
       $('q-heading').textContent = 'Add question';
       $('q-save').textContent = 'Add question';
       $('q-cancel').hidden = true;
@@ -691,6 +920,10 @@
       $('q-answer').value = q.answer;
       $('q-type').value = q.answerType === 'photo' || q.answerType === 'both' ? 'both' : 'text';
       $('q-role').value = q.role || 'off';
+      $('q-location').value = q.location || 1;
+      $('q-path').value = q.path || 1;
+      $('q-step').value = q.step || 1;
+      drawRole();
       $('q-image').value = '';
       $('q-remove-image').checked = false;
       $('q-current-image').hidden = !q.image;
@@ -706,9 +939,7 @@
 
     $('pause').onclick = () =>
       run(async () => {
-        const action = $('pause').dataset.action;
-        if (action === 'start' && !confirm(`Start the hunt now? Every team gets its first clue straight away. Each clue has ${$('competition-question-timer').value} minutes, and the main round closes by itself after ${$('hunt-minutes').value} minutes.`)) return;
-        await api({ start: '/api/admin/clock/start', pause: '/api/admin/pause', resume: '/api/admin/resume' }[action], 'POST');
+        await api($('pause').dataset.action === 'resume' ? '/api/admin/resume' : '/api/admin/pause', 'POST');
         await loadStatus();
       });
 
@@ -721,15 +952,16 @@
 
     $('end').onclick = () =>
       run(async () => {
-        if (!confirm('End the whole hunt now? This closes the main round and the final round. Teams will see "The game is over. Submissions are now closed."')) return;
+        if (!confirm('End the whole hunt now, whatever round is running? Teams will see "The game is over. Submissions are now closed."')) return;
         await api('/api/admin/end', 'POST');
         await loadStatus();
       });
 
     $('restart').onclick = () =>
       run(async () => {
-        if (!confirm('Restart the hunt? ALL answers and scores will be deleted and every team starts again from clue 1 with a new random order. Teams and questions are kept. This cannot be undone.')) return;
+        if (!confirm('Restart the hunt? ALL answers and scores will be deleted and every team gets a new location and path. Teams, clues and mystery clues are kept. This cannot be undone.')) return;
         await api('/api/admin/restart', 'POST');
+        tasksDrawn = '';
         await refresh();
         alert('Hunt restarted. Team screens will reload within 15 seconds.');
       });
@@ -766,6 +998,9 @@
         form.append('answer', $('q-answer').value);
         form.append('answerType', $('q-type').value);
         form.append('role', $('q-role').value);
+        form.append('location', $('q-location').value);
+        form.append('path', $('q-path').value);
+        form.append('step', $('q-step').value);
         form.append('removeImage', $('q-remove-image').checked);
         if ($('q-image').files[0]) form.append('image', $('q-image').files[0]);
         try {
@@ -812,9 +1047,9 @@
 
     $('q-delete-unused').onclick = () =>
       run(async () => {
-        const count = questions.filter((q) => q.role !== 'main' && q.role !== 'final').length;
+        const count = questions.filter((q) => !q.role || q.role === 'off').length;
         if (!count) return alert('There are no unused clues to delete.');
-        if (!confirm(`Delete all ${count} clues marked "Not used"? Main clues and the final question are kept. They can only be added back from server/questions.js.`)) return;
+        if (!confirm(`Delete all ${count} clues marked "Not used"? Clues used in a round are kept. This cannot be undone here.`)) return;
         const result = await api('/api/admin/questions/delete-unused', 'POST');
         await loadQuestions();
         setAlert('list-done', `Deleted ${result.deleted} unused clues.`);
@@ -824,54 +1059,197 @@
       e.preventDefault();
       run(async () => {
         setAlert('c-saved', '');
-        await api('/api/admin/competition', 'POST', { questionMinutes: Number($('competition-question-timer').value) });
-        setAlert('c-saved', 'Time per clue saved. It applies to each clue from when it is shown.');
-        await loadCompetition();
+        await api('/api/admin/competition', 'POST', { questionMinutes: $('c-minutes').value, perLocation: $('c-per').value, stationMinutes: $('c-station').value, finalists: $('c-finalists').value });
+        setAlert('c-saved', 'Rules saved.');
+        await refresh();
       });
     };
 
-    $('c-close-main').onclick = () =>
+    $('next').onclick = () =>
       run(async () => {
-        if (!confirm('Close the main round now? No more main clues can be answered. The top 4 teams at this moment go to the final round. This cannot be undone.')) return;
-        await api('/api/admin/main/close', 'POST');
-        await refresh();
+        const step = STEPS.find((x) => x[0] === status.phase);
+        if (!step[2] || !confirm(step[4])) return;
+        $('next').disabled = true;
+        try {
+          await api('/api/admin/next', 'POST', { from: step[0] });
+        } finally {
+          await refresh();
+        }
       });
 
-    $('c-start-final').onclick = () =>
+    $('rotate').onclick = () =>
       run(async () => {
-        const names = [...document.querySelectorAll('#c-qualified tr td:nth-child(2)')].map((td) => td.textContent).filter(Boolean);
-        if (!confirm(`Start the final round now? These teams get the final clue at the same moment:\n\n${names.join('\n')}`)) return;
-        await api('/api/admin/final/start', 'POST');
-        await refresh();
+        if (status.stationSeconds && !confirm('The time at this station is not over yet. Move every group on anyway?')) return;
+        try {
+          await api('/api/admin/rotation', 'POST', { from: status.rotation });
+        } finally {
+          await refresh();
+        }
       });
 
-    $('c-close').onclick = () =>
+    $('place-form').onsubmit = (e) => {
+      e.preventDefault();
       run(async () => {
-        if (!confirm('Close the final round now? This ends the hunt for every team. Teams will see "The game is over. Submissions are now closed." This cannot be undone.')) return;
-        await api('/api/admin/end', 'POST');
+        setAlert('p-saved', '');
+        await api('/api/admin/places', 'POST', { first: $('p-1').value, second: $('p-2').value, third: $('p-3').value });
+        setAlert('p-saved', 'Places saved.');
         await refresh();
       });
+    };
+
+    $('text-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('text-error', '');
+        setAlert('text-saved', '');
+        try {
+          await api('/api/admin/texts', 'POST', {
+            locations: status.locations.map((_, i) => $(`loc-${i}`).value),
+            stations: status.stations.map((_, i) => ({ name: $(`st-${i}`).value, about: $(`sta-${i}`).value })),
+            mystery: $('text-mystery').value,
+            treasure: $('text-treasure').value,
+          });
+        } catch (err) {
+          if (err.status === 401) throw err;
+          return setAlert('text-error', err.message);
+        }
+        setAlert('text-saved', 'Names and messages saved.');
+        await refresh();
+      });
+    };
+
+    $('task-status').onchange = drawTasks;
+    $('task-location').onchange = drawTasks;
+
+    $('task-list').onclick = (e) => {
+      const b = e.target.closest('[data-task]');
+      if (!b) return;
+      run(async () => {
+        let note = '';
+        if (b.dataset.status === 'rejected') {
+          note = prompt('Why is it rejected? The team sees this and can try again.', 'The task is not clear in the photo.');
+          if (note === null) return;
+        }
+        b.disabled = true;
+        try {
+          await api(`/api/admin/answers/${b.dataset.task}`, 'POST', { status: b.dataset.status, note, sentAt: b.dataset.sent });
+        } finally {
+          tasksDrawn = '';
+          await refresh();
+        }
+      });
+    };
+
+    $('score-group').onchange = drawScores;
+
+    $('score-rows').onkeydown = (e) => {
+      if (e.key !== 'Enter' || !e.target.dataset.score) return;
+      const list = [...document.querySelectorAll(`#score-rows input[data-station="${e.target.dataset.station}"]`)];
+      const next = list[list.indexOf(e.target) + 1];
+      if (next) next.focus();
+      else e.target.blur();
+    };
+
+    $('score-rows').onchange = async (e) => {
+      const input = e.target;
+      if (!input.dataset.score) return;
+      input.classList.remove('saved', 'bad');
+      try {
+        await api('/api/admin/scores', 'POST', { team: input.dataset.score, station: Number(input.dataset.station), points: input.value });
+        input.classList.add('saved');
+        scoreRows = (await api('/api/admin/competition')).rows;
+        for (const r of scoreRows) if ($(`total-${r.id}`)) {
+          $(`total-${r.id}`).textContent = r.total;
+          $(`rank-${r.id}`).textContent = r.rank2 || '–';
+        }
+      } catch (err) {
+        if (err.status === 401) return (location.href = '/');
+        input.classList.add('bad');
+        alert(`Not saved: ${err.message}`);
+      }
+    };
+
+    $('d-kind').onchange = () => ($('d-bonus').hidden = $('d-kind').value !== 'bonus');
+    $('d-cancel').onclick = resetDrop;
+
+    $('drop-form').onsubmit = (e) => {
+      e.preventDefault();
+      run(async () => {
+        setAlert('d-error', '');
+        try {
+          await api(dropEditing ? `/api/admin/drops/${dropEditing}` : '/api/admin/drops', dropEditing ? 'PUT' : 'POST', { kind: $('d-kind').value, text: $('d-text').value, answer: $('d-answer').value, points: $('d-points').value });
+        } catch (err) {
+          if (err.status === 401) throw err;
+          return setAlert('d-error', err.message);
+        }
+        resetDrop();
+        setAlert('drop-done', 'Mystery clue saved.');
+        await loadDrops();
+      });
+    };
+
+    $('drop-shuffle').onclick = () =>
+      run(async () => {
+        if (!confirm('Release every mystery clue that is not out yet, each at its own random time during the rest of Round 1?')) return;
+        const result = await api('/api/admin/drops/shuffle', 'POST');
+        setAlert('drop-done', `${result.count} mystery ${result.count === 1 ? 'clue' : 'clues'} will appear at random times.`);
+        await loadDrops();
+      });
+
+    $('drop-rows').onclick = (e) => {
+      const release = e.target.closest('[data-release]');
+      const edit = e.target.closest('[data-drop-edit]');
+      const del = e.target.closest('[data-drop-delete]');
+      if (edit) {
+        const d = drops.find((x) => x._id === edit.dataset.dropEdit);
+        resetDrop();
+        dropEditing = d._id;
+        $('d-kind').value = d.kind;
+        $('d-bonus').hidden = d.kind !== 'bonus';
+        $('d-text').value = d.text;
+        $('d-answer').value = d.answer;
+        $('d-points').value = d.points || 5;
+        $('drop-heading').textContent = 'Edit mystery clue';
+        $('d-save').textContent = 'Save changes';
+        $('d-cancel').hidden = false;
+        $('d-text').focus();
+      }
+      if (release)
+        run(async () => {
+          if (!confirm('Release this mystery clue to every team now?')) return;
+          await api(`/api/admin/drops/${release.dataset.release}/release`, 'POST');
+          await loadDrops();
+        });
+      if (del)
+        run(async () => {
+          if (!confirm('Delete this mystery clue?')) return;
+          await api(`/api/admin/drops/${del.dataset.dropDelete}`, 'DELETE');
+          await loadDrops();
+        });
+    };
+
+    $('q-role').onchange = drawRole;
 
     $('c-dq-form').onsubmit = (e) => {
       e.preventDefault();
       run(async () => {
-        const id = $('competition-disqualify').value;
+        const id = $('c-dq-team').value;
         if (!id) return;
-        const name = $('competition-disqualify').selectedOptions[0].textContent;
-        if (!confirm(`Disqualify ${name}? The next standby team moves up into the top four.`)) return;
+        const name = $('c-dq-team').selectedOptions[0].textContent;
+        if (!confirm(`Disqualify ${name}? The team stops playing.`)) return;
         const result = await api(`/api/admin/teams/${id}/disqualify`, 'POST', { reason: $('c-dq-reason').value });
         $('c-dq-reason').value = '';
         await loadCompetition();
-        alert(result.promoted.length ? `${name} is disqualified. ${result.promoted.join(', ')} moved up into the top four.` : `${name} is disqualified. No standby team was available to move up.`);
+        alert(result.promoted.length ? `${name} is disqualified. ${result.promoted.join(', ')} moved up.` : `${name} is disqualified.`);
       });
     };
 
     $('c-reinstate-form').onsubmit = (e) => {
       e.preventDefault();
       run(async () => {
-        const id = $('competition-promote').value;
+        const id = $('c-reinstate-team').value;
         if (!id) return;
-        const name = $('competition-promote').selectedOptions[0].textContent;
+        const name = $('c-reinstate-team').selectedOptions[0].textContent;
         const reason = prompt(`Reinstate ${name}? They return to their place in the ranking. Reason (for the decision log):`);
         if (reason === null) return;
         await api(`/api/admin/teams/${id}/reinstate`, 'POST', { reason });
@@ -903,16 +1281,6 @@
       run(async () => {
         await loadReview();
         $('review').scrollTop = 0;
-      });
-    };
-
-    $('review').onclick = (e) => {
-      const b = e.target.closest('[data-answer]');
-      if (!b) return;
-      run(async () => {
-        await api(`/api/admin/answers/${b.dataset.answer}`, 'POST', { status: b.dataset.status });
-        await loadStatus();
-        await loadTeams();
       });
     };
 
@@ -967,9 +1335,11 @@ It works for ${result.hours} hours and is the same code as in the email. The tea
       location.href = '/';
     };
 
+    resetQuestionForm();
     refresh();
     setInterval(() => {
       if (tab !== 'add') refresh();
+      else run(loadStatus);
     }, 10000);
     setInterval(tickAdminClock, 1000);
   </script>

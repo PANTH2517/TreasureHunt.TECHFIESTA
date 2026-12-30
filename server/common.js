@@ -1,10 +1,11 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const mongoose = require('mongoose');
-const { Team, Question, Answer, Settings } = require('./models');
+const { Team, Question, Answer, Settings, Drop } = require('./models');
 
 const UPLOADS = path.join(__dirname, '..', 'uploads');
 const SECRET = process.env.JWT_SECRET || 'dev-secret';
@@ -35,6 +36,25 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(file.mimetype.startsWith('image/') ? null : fail(400, 'Please choose a photo.'), true),
 });
 
+const videoExtensions = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm', 'video/3gpp': '.3gp' };
+const uploadMedia = multer({
+  storage: multer.diskStorage({ destination: os.tmpdir(), filename: (req, file, cb) => cb(null, `hunt-${crypto.randomBytes(8).toString('hex')}`) }),
+  limits: { fileSize: 40 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(file.mimetype.startsWith('image/') || videoExtensions[file.mimetype] ? null : fail(400, 'Please choose a photo or a video.'), true),
+});
+
+function isVideo(file) {
+  return Boolean(videoExtensions[file.mimetype]);
+}
+
+async function saveMedia(file) {
+  try {
+    return await saveImage(file);
+  } finally {
+    await fs.promises.unlink(file.path).catch(() => {});
+  }
+}
+
 function cloudinary() {
   if (!process.env.CLOUDINARY_URL) return null;
   const url = new URL(process.env.CLOUDINARY_URL);
@@ -45,21 +65,22 @@ async function saveImage(file) {
   const name = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const cloud = cloudinary();
   if (!cloud) {
-    const fileName = name + (extensions[file.mimetype] || '.jpg');
-    await fs.promises.writeFile(path.join(UPLOADS, fileName), file.buffer);
+    const fileName = name + (extensions[file.mimetype] || videoExtensions[file.mimetype] || '.jpg');
+    if (file.path) await fs.promises.copyFile(file.path, path.join(UPLOADS, fileName));
+    else await fs.promises.writeFile(path.join(UPLOADS, fileName), file.buffer);
     return `/uploads/${fileName}`;
   }
   const timestamp = Math.floor(Date.now() / 1000);
   const params = `folder=treasure-hunt&public_id=${name}&timestamp=${timestamp}`;
   const form = new FormData();
-  form.append('file', new Blob([file.buffer], { type: file.mimetype }));
+  form.append('file', file.path ? await fs.openAsBlob(file.path, { type: file.mimetype }) : new Blob([file.buffer], { type: file.mimetype }));
   form.append('api_key', cloud.key);
   form.append('folder', 'treasure-hunt');
   form.append('public_id', name);
   form.append('timestamp', String(timestamp));
   form.append('signature', crypto.createHash('sha1').update(params + cloud.secret).digest('hex'));
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud.cloud}/image/upload`, { method: 'POST', body: form }).catch(() => null);
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud.cloud}/${isVideo(file) ? 'video' : 'image'}/upload`, { method: 'POST', body: form }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
     if (res && res.ok) return body.secure_url;
     console.error('Cloudinary upload failed:', res ? res.status : 'network', body.error && body.error.message);
@@ -68,7 +89,8 @@ async function saveImage(file) {
   throw fail(502, 'The photo could not be saved. Please try again.');
 }
 
-const memory = { settings: null, questions: null, teams: new Map(), board: null };
+const memory = { settings: null, questions: null, drops: null, teams: new Map(), board: null };
+const PHASES = ['waiting', 'r1', 'check1', 'ready2', 'r2', 'check2', 'ready3', 'r3', 'treasure'];
 
 async function getSettings() {
   if (!memory.settings) {
@@ -76,7 +98,7 @@ async function getSettings() {
     memory.settings = doc.toObject();
   }
   const settings = memory.settings;
-  if (settings.state === 'live' && settings.clockStart && !settings.mainClosedAt && clockOf(settings).left <= 0) {
+  if (settings.state === 'live' && phaseOf(settings) === 'r1' && clockOf(settings).left <= 0) {
     await finishHunt('main');
     return getSettings();
   }
@@ -85,10 +107,21 @@ async function getSettings() {
 
 function phaseOf(settings) {
   if (settings.state === 'ended') return 'over';
-  if (!settings.clockStart) return 'waiting';
-  if (!settings.mainClosedAt) return 'main';
-  if (!settings.finalStartedAt) return 'break';
-  return 'final';
+  return settings.phase || 'waiting';
+}
+
+function reached(settings, phase) {
+  return PHASES.indexOf(settings.phase || 'waiting') >= PHASES.indexOf(phase);
+}
+
+function stationClockOf(settings) {
+  if (phaseOf(settings) !== 'r2' || !settings.rotationAt) return null;
+  const now = settings.state === 'paused' && settings.pausedAt ? new Date(settings.pausedAt).getTime() : Date.now();
+  return Math.max(0, Math.round((new Date(settings.rotationAt).getTime() + settings.stationMinutes * 60000 - now) / 1000));
+}
+
+function stationFor(group, rotation, count) {
+  return (group - 1 + rotation) % count;
 }
 
 function clockOf(settings) {
@@ -146,25 +179,35 @@ async function saveAutoAnswers(teams, settings) {
   return ops.length;
 }
 
+async function shiftTimes(settings, pausedFor) {
+  const change = {};
+  const moved = (at) => new Date(new Date(at).getTime() + pausedFor);
+  if (settings.clockStart && !settings.mainClosedAt) change.clockStart = moved(settings.clockStart);
+  if (settings.finalStartedAt) change.finalStartedAt = moved(settings.finalStartedAt);
+  if (settings.rotationAt) change.rotationAt = moved(settings.rotationAt);
+  await Team.updateMany({ shownAt: { $ne: null } }, [{ $set: { shownAt: { $add: ['$shownAt', pausedFor] } } }]);
+  await Drop.updateMany({ releaseAt: { $gt: settings.pausedAt } }, [{ $set: { releaseAt: { $add: ['$releaseAt', pausedFor] } } }]);
+  memory.drops = null;
+  return change;
+}
+
 let ending = null;
 
 function finishHunt(kind = 'all') {
   if (!ending) {
     ending = (async () => {
       const current = await Settings.findOne().lean();
-      if (!current || current.state === 'ended' || (kind === 'main' && current.mainClosedAt)) {
+      if (!current || current.state === 'ended' || (kind === 'main' && current.phase !== 'r1')) {
         memory.settings = null;
         return;
       }
       const now = new Date();
-      const change = kind === 'main' ? { mainClosedAt: now } : { state: 'ended', endedAt: now, pausedAt: null };
+      const change = kind === 'main' ? { mainClosedAt: now, phase: 'check1' } : { state: 'ended', endedAt: now, pausedAt: null };
       if (kind === 'all' && !current.mainClosedAt) change.mainClosedAt = now;
       if (current.state === 'paused' && current.pausedAt) {
         const pausedFor = now.getTime() - new Date(current.pausedAt).getTime();
         Object.assign(change, { state: kind === 'main' ? 'live' : 'ended', pausedAt: null });
-        if (current.clockStart && !current.mainClosedAt) change.clockStart = new Date(new Date(current.clockStart).getTime() + pausedFor);
-        if (current.finalStartedAt) change.finalStartedAt = new Date(new Date(current.finalStartedAt).getTime() + pausedFor);
-        await Team.updateMany({ shownAt: { $ne: null } }, [{ $set: { shownAt: { $add: ['$shownAt', pausedFor] } } }]);
+        Object.assign(change, await shiftTimes(current, pausedFor));
       }
       await Settings.updateOne({}, change);
       memory.settings = null;
@@ -173,7 +216,7 @@ function finishHunt(kind = 'all') {
       const saved = await saveAutoAnswers(teams, settings);
       memory.teams.clear();
       memory.board = null;
-      console.log(`${kind === 'main' ? 'Main round closed' : 'Hunt ended'}. ${saved} unsent answers were saved.`);
+      console.log(`${kind === 'main' ? 'Round 1 closed' : 'Hunt ended'}. ${saved} unsent answers were saved.`);
     })().finally(() => {
       ending = null;
     });
@@ -184,20 +227,87 @@ function finishHunt(kind = 'all') {
 async function updateSettings(change) {
   await Settings.updateOne({}, change);
   memory.settings = null;
+  memory.board = null;
   return getSettings();
 }
 
 async function getQuestions() {
   if (!memory.questions) {
     const list = await Question.find().sort({ order: 1 }).lean();
+    const byStep = (a, b) => a.step - b.step || a.order - b.order;
+    const main = list.filter((q) => q.role === 'main' && q.location > 0 && q.path > 0).sort(byStep);
+    const paths = new Map();
+    for (const q of main) {
+      const key = `${q.location}:${q.path}`;
+      if (!paths.has(key)) paths.set(key, { location: q.location, path: q.path, clues: [] });
+      paths.get(key).clues.push(q);
+    }
     memory.questions = {
       list,
-      main: list.filter((q) => q.role === 'main'),
-      final: list.find((q) => q.role === 'final') || null,
+      main,
+      paths,
+      tasks: new Map(list.filter((q) => q.role === 'task' && q.location > 0).map((q) => [q.location, q])),
+      finals: list.filter((q) => q.role === 'final').sort(byStep),
       byId: new Map(list.map((q) => [String(q._id), q])),
     };
   }
   return memory.questions;
+}
+
+async function getDrops() {
+  if (!memory.drops) memory.drops = await Drop.find().sort({ createdAt: 1 }).lean();
+  return memory.drops;
+}
+
+function dropsChanged() {
+  memory.drops = null;
+}
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+let assigning = null;
+
+function assignPaths() {
+  if (!assigning) {
+    assigning = (async () => {
+      const { paths, tasks } = await getQuestions();
+      const open = [...paths.values()].filter((p) => tasks.has(p.location));
+      if (!open.length) return;
+      const teams = await Team.find({}, 'location path').lean();
+      const perPath = new Map(open.map((p) => [`${p.location}:${p.path}`, 0]));
+      const perLocation = new Map(open.map((p) => [p.location, 0]));
+      const missing = [];
+      for (const t of teams) {
+        const key = `${t.location}:${t.path}`;
+        if (!perPath.has(key)) missing.push(t);
+        else {
+          perPath.set(key, perPath.get(key) + 1);
+          perLocation.set(t.location, perLocation.get(t.location) + 1);
+        }
+      }
+      const ops = shuffle(missing).map((t) => {
+        const pick = open.reduce((best, p) => {
+          const load = (x) => perLocation.get(x.location) * 10000 + perPath.get(`${x.location}:${x.path}`);
+          return load(p) < load(best) ? p : best;
+        });
+        const key = `${pick.location}:${pick.path}`;
+        perPath.set(key, perPath.get(key) + 1);
+        perLocation.set(pick.location, perLocation.get(pick.location) + 1);
+        return { updateOne: { filter: { _id: t._id }, update: { location: pick.location, path: pick.path } } };
+      });
+      if (ops.length) await Team.bulkWrite(ops);
+      teamsChanged();
+    })().finally(() => {
+      assigning = null;
+    });
+  }
+  return assigning;
 }
 
 function normalise(value) {
@@ -234,6 +344,10 @@ function isCorrect(typed, expected) {
   });
 }
 
+function hasAnswer(expected) {
+  return Boolean(normalise(String(expected || '').replace(/[|\n;]/g, ' ')));
+}
+
 function questionsChanged() {
   memory.questions = null;
   memory.board = null;
@@ -242,12 +356,13 @@ function questionsChanged() {
 async function loadTeam(id) {
   const team = await Team.findById(id).lean();
   if (!team) return null;
-  const answers = await Answer.find({ team: team._id }, 'question auto status').lean();
+  const answers = await Answer.find({ team: team._id }, 'question auto status note').lean();
   team.order = (team.order || []).map(String);
   team.current = team.current ? String(team.current) : null;
   team.draftQuestion = team.draftQuestion ? String(team.draftQuestion) : null;
   team.answered = new Set(answers.map((a) => String(a.question)));
   team.results = new Map(answers.map((a) => [String(a.question), a.status]));
+  team.notes = new Map(answers.map((a) => [String(a.question), a.note || '']));
   team.wrongTries = team.wrongTries || 0;
   team.autoSent = answers.some((a) => a.auto);
   return team;
@@ -289,77 +404,112 @@ function readCookie(req, name) {
   }
 }
 
-const QUALIFIED = 4;
-const STANDBY = 2;
-
 async function leaderboard() {
   if (memory.board && Date.now() - memory.board.at < BOARD_SECONDS * 1000) return memory.board.rows;
-  const [teams, stats] = await Promise.all([
-    Team.find({}, 'name leader mobile email mainSeconds finalSeconds disqualified dqReason dqAt').lean(),
+  const [settings, { paths }, teams, stats, sent] = await Promise.all([
+    getSettings(),
+    getQuestions(),
+    Team.find({}, 'name leader mobile email location path group scores bonus place finalSeconds disqualified dqReason dqAt').lean(),
     Answer.aggregate([
+      { $match: { task: { $ne: true } } },
       {
         $group: {
           _id: '$team',
-          answered: { $sum: { $cond: [{ $ne: ['$final', true] }, 1, 0] } },
-          pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+          answered: { $sum: { $cond: [{ $and: [{ $in: ['$status', ['accepted', 'timedout']] }, { $ne: ['$final', true] }] }, 1, 0] } },
           solved: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'accepted'] }, { $ne: ['$final', true] }] }, 1, 0] } },
-          missed: { $sum: { $cond: [{ $in: ['$status', ['timedout', 'skipped']] }, 1, 0] } },
-          last: { $max: { $cond: [{ $eq: ['$status', 'accepted'] }, '$createdAt', null] } },
+          missed: { $sum: { $cond: [{ $eq: ['$status', 'timedout'] }, 1, 0] } },
+          finals: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'accepted'] }, { $eq: ['$final', true] }] }, 1, 0] } },
         },
       },
     ]),
+    Answer.find({ task: true }, 'team status sentAt').lean(),
   ]);
   const byTeam = new Map(stats.map((s) => [String(s._id), s]));
+  const taskOf = new Map(sent.map((a) => [String(a.team), a]));
+  const start = settings.clockStart ? new Date(settings.clockStart).getTime() : 0;
   const rows = teams.map((t) => {
-    const s = byTeam.get(String(t._id)) || { answered: 0, pending: 0, solved: 0, missed: 0, last: null };
-    const finalDone = Number.isFinite(t.finalSeconds);
-    const mainTime = Number.isFinite(t.mainSeconds) ? t.mainSeconds : null;
+    const s = byTeam.get(String(t._id)) || { answered: 0, solved: 0, missed: 0, finals: 0 };
+    const task = taskOf.get(String(t._id));
+    const path = paths.get(`${t.location}:${t.path}`);
+    const scores = settings.stations.map((_, i) => (t.scores && Number.isFinite(t.scores[i]) ? t.scores[i] : null));
+    const bonus = (t.bonus || []).reduce((sum, b) => sum + (b.points || 0), 0);
     return {
       id: t._id,
       name: t.name,
       leader: t.leader || '',
       mobile: t.mobile || '',
       email: t.email || '',
-      score: s.solved,
+      location: t.location || 0,
+      locationName: settings.locations[t.location - 1] || '',
+      path: t.path || 0,
+      clues: path ? path.clues.length : 0,
+      answered: s.answered,
       solved: s.solved,
       missed: s.missed,
-      answered: s.answered,
-      pending: s.pending,
-      last: s.last,
-      finalDone,
-      time: mainTime,
-      finalTime: finalDone ? t.finalSeconds : null,
+      task: task ? task.status : '',
+      sentAt: task ? new Date(task.sentAt).getTime() : null,
+      time: task && start ? Math.max(0, Math.round((new Date(task.sentAt).getTime() - start) / 1000)) : null,
+      spot: null,
+      qualified: false,
+      group: t.group || null,
+      scores,
+      scored: scores.filter((x) => x !== null).length,
+      bonus,
+      total: scores.reduce((sum, x) => sum + (x || 0), 0) + bonus,
+      rank2: null,
+      finalist: false,
+      finals: s.finals,
+      finalTime: Number.isFinite(t.finalSeconds) ? t.finalSeconds : null,
+      place: t.place || null,
       disqualified: Boolean(t.disqualified),
       dqReason: t.dqReason || '',
       dqAt: t.dqAt || null,
     };
   });
-  const timeOf = (r) => (r.time === null ? Infinity : r.time);
+  const name = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  const at = (r) => (r.task === 'accepted' ? r.sentAt : Infinity);
+  const later = (a, b) => (at(a) === at(b) ? 0 : at(a) - at(b));
+  const spots = new Map();
+  for (const r of rows.filter((x) => !x.disqualified && x.task === 'accepted').sort((a, b) => later(a, b) || name(a, b))) {
+    r.spot = (spots.get(r.location) || 0) + 1;
+    spots.set(r.location, r.spot);
+    r.qualified = r.spot <= settings.perLocation;
+  }
+  const frozen = reached(settings, 'ready2');
+  if (frozen) {
+    for (const r of rows) r.qualified = Boolean(r.group) && !r.disqualified;
+    rows
+      .filter((r) => r.qualified)
+      .sort((a, b) => b.total - a.total || later(a, b) || name(a, b))
+      .forEach((r, i) => {
+        r.rank2 = i + 1;
+        r.finalist = r.rank2 <= settings.finalists;
+      });
+  }
+  const small = (x) => (x === null ? Infinity : x);
+  const order = (x, y) => (x === y ? 0 : x - y);
   rows.sort(
     (a, b) =>
       a.disqualified - b.disqualified ||
-      b.solved - a.solved ||
-      timeOf(a) - timeOf(b) ||
-      a.name.localeCompare(b.name, undefined, { numeric: true })
+      order(small(a.place), small(b.place)) ||
+      order(small(a.rank2), small(b.rank2)) ||
+      b.qualified - a.qualified ||
+      later(a, b) ||
+      b.answered - a.answered ||
+      name(a, b)
   );
-  let picked = 0;
-  const ranked = rows.map((r, i) => {
-    let status = r.disqualified ? 'disqualified' : '';
-    if (!r.disqualified && r.solved > 0) {
-      picked++;
-      if (picked <= QUALIFIED) status = 'qualified';
-      else if (picked <= QUALIFIED + STANDBY) status = 'standby';
-    }
-    return { rank: i + 1, ...r, status, place: null };
-  });
-  ranked
-    .filter((r) => r.status === 'qualified')
-    .sort((a, b) => b.finalDone - a.finalDone || (a.finalDone ? a.finalTime - b.finalTime : 0) || a.rank - b.rank)
-    .forEach((r, i) => {
-      r.place = i + 1;
-    });
+  const ranked = rows.map((r, i) => ({ rank: i + 1, ...r }));
   memory.board = { at: Date.now(), rows: ranked };
   return ranked;
+}
+
+async function openReviews(settings) {
+  const rows = await leaderboard();
+  return rows.filter((r) => {
+    if (r.disqualified || r.task !== 'pending') return false;
+    const taken = rows.filter((x) => x.location === r.location && x.qualified && x.sentAt < r.sentAt).length;
+    return taken < settings.perLocation;
+  });
 }
 
 module.exports = {
@@ -370,16 +520,27 @@ module.exports = {
   fail,
   upload,
   saveImage,
+  uploadMedia,
+  saveMedia,
+  isVideo,
   cloudinary,
   getSettings,
   updateSettings,
   clockOf,
   finalClockOf,
   phaseOf,
+  reached,
+  stationClockOf,
+  stationFor,
+  shiftTimes,
   finishHunt,
   saveAutoAnswers,
   getQuestions,
   questionsChanged,
+  getDrops,
+  dropsChanged,
+  assignPaths,
+  hasAnswer,
   isCorrect,
   getTeam,
   teamsChanged,
@@ -387,4 +548,5 @@ module.exports = {
   setCookie,
   readCookie,
   leaderboard,
+  openReviews,
 };

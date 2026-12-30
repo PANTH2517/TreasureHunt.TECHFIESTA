@@ -25,16 +25,13 @@
     <section class="card result" id="result" hidden>
       <span class="clock-label">RESULTS ARE OUT</span>
       <div class="result-rank"><span>Your rank</span><b id="result-rank">–</b><small id="result-teams"></small></div>
-      <div class="result-stats">
-        <div class="stat" id="result-time-label">Main round time<b id="result-score">–</b></div>
-        <div class="stat">Clues solved<b id="result-solved">0</b></div>
-      </div>
+      <div class="result-stats" id="result-stats"></div>
       <button type="button" id="board-btn">View full leaderboard</button>
     </section>
 
     <section class="card hunt-clock" id="hunt-clock" hidden>
       <div class="clock-top">
-        <span class="clock-label">HUNT TIME</span>
+        <span class="clock-label">ROUND 1 TIME</span>
         <span class="clock-state" id="clock-state"></span>
       </div>
       <div class="clock-times">
@@ -42,6 +39,24 @@
       </div>
       <div class="clock-bar"><div id="clock-fill"></div></div>
       <div class="clock-warn" id="clock-warn" hidden></div>
+    </section>
+
+    <section class="card state stage" id="stage" hidden aria-live="polite">
+      <span class="clock-label" id="stage-kicker"></span>
+      <span class="big-icon" id="stage-icon" aria-hidden="true"></span>
+      <h2 id="stage-title"></h2>
+      <p class="stage-message" id="stage-message"></p>
+      <div class="station" id="station" hidden>
+        <span class="tag accepted" id="station-group"></span>
+        <p class="muted" id="station-label"></p>
+        <strong class="station-name" id="station-name"></strong>
+        <p id="station-about"></p>
+        <div class="timer" id="station-timer" hidden>
+          <span id="station-time"></span>
+          <div class="timer-bar"><div id="station-fill"></div></div>
+        </div>
+        <ol class="station-route" id="station-route"></ol>
+      </div>
     </section>
 
     <section class="card hero" id="clue-head" hidden>
@@ -80,6 +95,14 @@
         <textarea id="answer" placeholder="Type your answer here..." autocomplete="off"></textarea>
       </div>
 
+      <div id="media-box" hidden>
+        <label for="media">Your photo or video</label>
+        <input id="media" type="file" accept="image/*,video/*">
+        <img class="media-preview" id="media-image" alt="Your photo" hidden>
+        <video class="media-preview" id="media-video" controls playsinline hidden></video>
+        <p class="muted" id="media-note">Photo up to 10 MB or a short video up to 40 MB (about 20 seconds).</p>
+      </div>
+
       <div id="photo-box">
         <label>Your photo</label>
         <label class="upload" for="photo" id="upload">
@@ -94,46 +117,9 @@
       <div class="saved" id="saved" aria-live="polite"></div>
       <div class="alert error" id="error" hidden></div>
       <button class="full" id="submit">Submit answer</button>
-      <p class="center" style="margin: 12px 0 0"><button type="button" class="link" id="skip" hidden>Skip this clue</button></p>
     </form>
 
-    <section class="card final-round" id="final-round" hidden aria-labelledby="final-title">
-      <div class="final-round-heading">
-        <span class="final-round-kicker">TOP 4 FINAL ROUND</span>
-        <h2 id="final-title">Final Round</h2>
-        <p class="muted" id="final-round-status" aria-live="polite"></p>
-      </div>
-      <div class="final-closed-message" id="final-closed" hidden>
-        <strong>The game is over. Submissions are now closed.</strong>
-      </div>
-      <p class="final-pending muted" id="final-pending">
-        The final question will appear here when the server provides it. No qualification status is available on this screen.
-      </p>
-      <div id="final-question" hidden>
-        <div class="final-question-label">FINAL QUESTION</div>
-        <p class="final-question-text" id="final-question-text"></p>
-        <img class="clue-img" id="final-question-image" alt="Final question picture" hidden>
-        <div class="timer final-timer" id="final-timer" hidden>
-          <span id="final-timer-text"></span>
-          <div class="timer-bar"><div id="final-timer-fill"></div></div>
-        </div>
-        <div class="final-answer-controls" id="final-answer-controls">
-          <div id="final-text-box">
-            <label for="final-answer">Your answer</label>
-            <textarea id="final-answer" placeholder="Type your answer here..." autocomplete="off" disabled></textarea>
-          </div>
-          <div id="final-photo-box">
-            <label for="final-photo">Your photo</label>
-            <input id="final-photo" type="file" accept="image/*" disabled>
-          </div>
-          <p class="muted" id="final-submit-note">
-            Final-round submission is not available until the server supports it.
-          </p>
-          <button class="full" id="final-submit" type="button" disabled>Submission unavailable</button>
-        </div>
-      </div>
-      <p class="alert success final-confirmation" id="final-confirmation" role="status" hidden></p>
-    </section>
+    <section class="card drops" id="drops" hidden aria-label="Mystery clues"></section>
 
     <div class="card center state" id="waiting" hidden>
       <span class="big-icon">⏳</span>
@@ -147,40 +133,36 @@
       <p class="muted">The organisers have paused the hunt for a moment. Stay on this page, it will continue by itself.</p>
     </div>
 
-    <div class="card center state" id="finished" hidden>
-      <span class="big-icon">🏆</span>
-      <h2>You've reached the end of the trail!</h2>
-      <p class="muted">All clues answered. Results will be shown after the hunt ends.</p>
-    </div>
-
     <div class="card center state" id="ended" hidden>
       <span class="big-icon">🏁</span>
       <h2>The hunt is over</h2>
       <p class="muted" id="ended-text"></p>
-      <p class="alert success" id="auto-text" hidden>Time ran out before you pressed Submit, so the answer you had typed or attached for your last clue was submitted for you.</p>
+      <p class="alert success" id="auto-text" hidden>Time ran out before you pressed Submit, so your unsent answer was saved but does not count as solved.</p>
     </div>
   </main>
 
   <div class="sent-overlay" id="sent" role="status" hidden>
     <div class="sent-box">
       <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-15"/></svg>
-      <strong>CORRECT!</strong>
+      <strong id="sent-title">CORRECT!</strong>
       <span id="sent-text"></span>
     </div>
   </div>
 
   <script type="module">
-    import { api, $ } from '/api.js';
+    import { api, $, esc } from '/api.js';
 
     let questionId = null;
     let refreshAt = null;
     let bonus = null;
     let questionTimer = null;
-    let finalTimer = null;
-    let celebrated = false;
+    let stationTimer = null;
+    let kind = '';
+    let phase = null;
+    let seenDrops = null;
+    let dropsDrawn = '';
     let wasWaiting = false;
     let sending = false;
-    let lastDone = null;
     let decryptedId = null;
     let clock = null;
     let state = null;
@@ -191,11 +173,10 @@
     let savedPhoto = '';
     let transitionTimer = null;
     let timeUpCheck = null;
-    let isFinal = false;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function show(id) {
-      for (const view of ['question-form', 'final-round', 'waiting', 'paused', 'finished', 'ended']) $(view).hidden = view !== id;
+      for (const view of ['question-form', 'stage', 'waiting', 'paused', 'ended']) $(view).hidden = view !== id;
     }
 
     function showError(message) {
@@ -301,22 +282,77 @@
       setTimeout(() => ripple.remove(), 600);
     });
 
-    function burst() {
-      if (calm || celebrated) return;
-      celebrated = true;
-      const box = $('finished');
-      for (let i = 0; i < 28; i++) {
-        const bit = document.createElement('i');
-        bit.className = 'bit';
-        bit.style.setProperty('--x', `${(Math.random() - 0.5) * 320}px`);
-        bit.style.setProperty('--y', `${-80 - Math.random() * 200}px`);
-        bit.style.setProperty('--r', `${Math.random() * 720 - 360}deg`);
-        bit.style.background = i % 2 ? '#22d3ee' : '#8b5cf6';
-        bit.style.animationDelay = `${Math.random() * 0.2}s`;
-        box.appendChild(bit);
-        setTimeout(() => bit.remove(), 1800);
+    function renderStage(s) {
+      const { stage, station } = s;
+      $('stage-kicker').textContent = stage.kicker;
+      $('stage-icon').textContent = stage.icon;
+      $('stage-title').textContent = stage.title;
+      $('stage-message').textContent = stage.message;
+      $('station').hidden = !station;
+      stationTimer = station && Number.isFinite(station.secondsLeft) ? { endsAt: Date.now() + station.secondsLeft * 1000, total: station.durationSeconds, running: s.state === 'live' } : null;
+      if (station) {
+        $('station-group').textContent = `Group ${station.group}`;
+        $('station-label').textContent = station.started ? `Station ${station.number} of ${station.total} – you should be here now` : 'Your first station';
+        $('station-name').textContent = station.now.name;
+        $('station-about').textContent = station.now.about;
+        $('station-route').innerHTML = station.route.map((name, i) => `<li class="${i === station.number - 1 ? 'on' : i < station.number - 1 ? 'done' : ''}">${esc(name)}</li>`).join('');
+      }
+      tickStation();
+    }
+
+    function tickStation() {
+      $('station-timer').hidden = !stationTimer;
+      if (!stationTimer || !stationTimer.running) return;
+      const left = Math.max(0, Math.round((stationTimer.endsAt - Date.now()) / 1000));
+      $('station-timer').classList.toggle('over', left === 0);
+      $('station-timer').classList.toggle('urgent', left > 0 && left <= 60);
+      $('station-fill').style.width = `${Math.min(100, (left / stationTimer.total) * 100)}%`;
+      $('station-time').textContent = left ? `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left at this station` : "⏱ Time's up. Wait for the organisers to move everyone on.";
+    }
+
+    function renderDrops(drops) {
+      $('drops').hidden = !drops.length;
+      if (seenDrops && drops.some((d) => !seenDrops.has(d.id))) banner('MYSTERY CLUE BELOW ↓', 'bonus');
+      seenDrops = new Set(drops.map((d) => d.id));
+      const key = JSON.stringify(drops);
+      if (key === dropsDrawn) return;
+      dropsDrawn = key;
+      const typed = new Map([...document.querySelectorAll('#drops form')].map((f) => [f.dataset.drop, f.querySelector('input').value]));
+      const focused = document.activeElement?.closest?.('#drops form')?.dataset.drop;
+      $('drops').innerHTML =
+        '<span class="clock-label">MYSTERY CLUES</span>' +
+        drops
+          .map((d) => `<div class="drop">
+            <span class="tag ${d.kind === 'bonus' ? 'bonus' : ''}">${d.kind === 'bonus' ? `Bonus · ${d.points} points` : 'Extra hint'}</span>
+            <p>${esc(d.text)}</p>
+            ${d.kind !== 'bonus' ? '' : d.solved ? `<p class="alert success">Solved! ${d.points} points are added to your Round 2 score.</p>` : `<form data-drop="${d.id}"><label for="drop-${d.id}">Your answer</label><div class="row nowrap"><input id="drop-${d.id}" autocomplete="off" required><button>Send</button></div><p class="alert error" hidden></p></form>`}
+          </div>`)
+          .join('');
+      for (const form of document.querySelectorAll('#drops form')) {
+        const input = form.querySelector('input');
+        input.value = typed.get(form.dataset.drop) || '';
+        if (form.dataset.drop === focused) input.focus();
       }
     }
+
+    $('drops').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const button = form.querySelector('button');
+      const error = form.querySelector('.alert');
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        const result = await api('/api/team/drop', 'POST', { dropId: form.dataset.drop, answer: form.querySelector('input').value });
+        banner(`+${result.points} BONUS POINTS`, 'milestone');
+        await load();
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        if (err.status === 409) load();
+      }
+      button.disabled = false;
+    };
 
     async function load(ready) {
       if (!ready && (sending || !$('sent').hidden)) return;
@@ -332,19 +368,17 @@
       refreshAt = s.refreshAt;
 
       state = s.state;
-      clock = { ...s.clock, at: Date.now() };
+      clock = s.clock && { ...s.clock, at: Date.now() };
       tickClock();
       $('result').hidden = !s.result;
       if (s.result) {
-        const place = Number.isFinite(s.result.place);
-        $('result-rank').textContent = place ? `#${s.result.place}` : `#${s.result.rank}`;
-        const label = { qualified: ' · Qualified for the final', standby: ' · Standby', disqualified: ' · Disqualified' }[s.result.status] || '';
-        $('result-teams').textContent = place ? 'in the final round (top 4)' : `in the main round, out of ${s.result.teams} teams${label}`;
-        $('result-time-label').firstChild.textContent = place ? 'Final round time' : 'Main round time';
-        const shownTime = place ? s.result.finalTime : s.result.time;
-        $('result-score').textContent = Number.isFinite(shownTime) ? time(shownTime) : '–';
-        $('result-solved').textContent = s.result.solved;
+        $('result-rank').textContent = s.result.big;
+        $('result-teams').textContent = s.result.text;
+        $('result-stats').innerHTML = s.result.stats.map(([label, value]) => `<div class="stat">${esc(label)}<b>${esc(value)}</b></div>`).join('');
       }
+      renderDrops(s.drops || []);
+      const newPhase = phase !== null && s.phase !== phase;
+      phase = s.phase;
       $('auto-text').hidden = !s.autoSent;
       $('team-name').textContent = s.name;
       $('team-leader').textContent = [s.leader && `👤 ${s.leader}`, s.mobile && `📞 ${s.mobile}`].filter(Boolean).join('   ');
@@ -352,14 +386,10 @@
       $('team-email').textContent = s.email ? `✉️ ${s.email}` : '';
       $('team-email').hidden = !s.email;
       $('progress-text').textContent = Number.isFinite(s.total)
-        ? `Answered ${s.done} of ${s.total} clues`
+        ? `${s.done} of ${s.total} clues done${s.phase === 'r1' ? ' on your path' : ''}`
         : `Answered ${s.done} clues`;
       $('ring-fg').style.strokeDashoffset = s.total ? 100 - (s.done / s.total) * 100 : 100;
       $('trail-progress').style.width = `${s.total ? (s.done / s.total) * 100 : 0}%`;
-      if (lastDone !== null && s.done > lastDone && Math.floor(s.done / 10) > Math.floor(lastDone / 10)) {
-        banner(`${Math.floor(s.done / 10) * 10} CLUES CRACKED`, 'milestone');
-      }
-      lastDone = s.done;
 
       bonus = null;
       if (s.state === 'live' && s.question && s.question.bonus) {
@@ -381,17 +411,9 @@
       }
       tick();
 
-      const finalRound = s.finalRound || null;
-      const finalClosed = finalRound && (finalRound.closed === true || finalRound.status === 'closed');
-      if (finalClosed) {
-        $('clue-head').hidden = true;
-        questionId = null;
-        renderFinal(finalRound);
-        return show('final-round');
-      }
       if (s.state === 'ended') {
         $('clue-head').hidden = true;
-        $('ended-text').textContent = s.published
+        $('ended-text').textContent = s.result
           ? 'Thank you for playing. Your result is shown above.'
           : 'Thank you for playing. Results will be announced soon.';
         return show('ended');
@@ -403,53 +425,49 @@
         return show('waiting');
       }
       if (wasWaiting && s.state === 'live') banner('THE HUNT HAS BEGUN', 'milestone');
+      else if (newPhase && s.phase === 'ready2' && s.station) banner('YOU ARE IN ROUND 2', 'milestone');
+      else if (newPhase && s.phase === 'ready3' && s.stage && s.stage.icon === '🔮') banner('YOU ARE A FINALIST', 'milestone');
+      else if (newPhase && s.phase === 'treasure' && s.stage && s.stage.icon === '🏆') banner('THE FINAL CLUE IS HERE', 'milestone');
       wasWaiting = false;
       $('clue-head').hidden = false;
       if (s.state === 'paused') {
-        $('clue-head').classList.remove('bonus');
+        $('clue-head').hidden = true;
         return show('paused');
       }
-      if (finalRound) {
-        $('clue-head').hidden = true;
-        questionId = null;
-        renderFinal(finalRound);
-        return show('final-round');
-      }
+      $('clue-head').hidden = !s.question;
+      if (s.stage && (s.phase === 'treasure' || !s.question)) renderStage(s);
       if (!s.question) {
-        $('q-badge').textContent = '✓';
-        $('clue-head').classList.remove('bonus');
-        $('q-title').textContent = 'TRAIL COMPLETE';
         questionId = null;
-        show('finished');
-        return burst();
+        return show(s.stage ? 'stage' : 'waiting');
       }
 
       show('question-form');
+      if (s.stage && s.phase === 'treasure') $('stage').hidden = false;
       const q = s.question;
-      isFinal = Boolean(q.final);
-      $('skip').hidden = isFinal;
-      $('q-badge').textContent = q.final ? '★' : q.number == null ? '' : `#${q.number}`;
+      kind = q.kind;
+      $('q-badge').textContent = kind === 'task' ? '★' : `#${q.number}`;
+      const redo = kind === 'task' && q.rejected;
+      $('error').dataset.kind = redo ? 'rejected' : '';
       $('clue-head').classList.toggle('bonus', q.bonus);
-      let title = q.final ? 'FINAL ROUND · TOP 4' : 'MAIN HUNT';
-      if (q.number != null) title = `MAIN HUNT · QUESTION ${q.number}${Number.isFinite(s.total) ? ` OF ${s.total}` : ''}`;
+      const title = kind === 'task' ? `LOCATION TASK · ${q.location}` : `${s.round} · CLUE ${q.number} OF ${s.total}`;
+      if (kind === 'task') $('progress-text').textContent = 'All clues done. Complete the task to finish Round 1.';
       if (q.id === questionId) return;
-      if (q.final) banner('THE FINAL ROUND HAS BEGUN', 'milestone');
+      if (kind === 'final' && q.number === 1) banner('THE FINAL ROUND HAS BEGUN', 'milestone');
+      if (kind === 'task') banner('YOU REACHED YOUR LOCATION', 'milestone');
       const first = questionId === null;
       questionId = q.id;
       if (!first) transitionQuestion();
       $('q-title').dataset.text = title;
       decode($('q-title'), title);
       if (q.bonus) banner('BONUS CLUE UNLOCKED', 'bonus');
-      const kind = q.final ? 'Final question' : { any: 'Clue', text: 'Text clue', photo: 'Photo clue', both: 'Photo clue' }[q.answerType];
-      $('q-kind').textContent = kind || '';
-      $('q-kind').hidden = !kind;
+      $('q-kind').textContent = kind === 'task' ? 'Task' : kind === 'final' ? 'Final clue' : q.answerType === 'both' ? 'Photo clue' : 'Text clue';
       $('q-kind').classList.toggle('bonus', q.bonus);
       const points = [];
       if (q.points != null) points.push(`${q.points} points`);
       if (q.bonus && q.bonusPoints != null) points.push(`${q.bonusPoints} bonus`);
       $('q-points').textContent = points.join(' + ');
       $('q-points').hidden = points.length === 0;
-      $('decrypt').textContent = q.number == null ? '› DECRYPTING CLUE' : `› DECRYPTING CLUE #${q.number}`;
+      $('decrypt').textContent = q.number == null ? '› DECRYPTING TASK' : `› DECRYPTING CLUE #${q.number}`;
       $('decrypt').className = 'decrypt working';
       decode($('q-text'), q.text, calm ? 0 : 450, () => {
         $('decrypt').textContent = '› DECRYPTED';
@@ -464,9 +482,14 @@
         text: 'Type your answer.',
         photo: 'Upload a photo as your answer.',
         both: 'Upload the photo and type the name of the place – both are needed.',
+        media: 'Do the task here, then upload one photo or short video as proof. The first teams to finish go to Round 2.',
       }[q.answerType] || '');
-      $('text-box').hidden = q.answerType === 'photo';
-      $('photo-box').hidden = q.answerType === 'text';
+      $('text-box').hidden = kind === 'task';
+      $('photo-box').hidden = q.answerType !== 'both';
+      $('media-box').hidden = kind !== 'task';
+      $('submit').textContent = sendLabel();
+      $('media').value = '';
+      showMedia(null);
       clearTimeout(draftTimer);
       draftDirty = false;
       $('answer').value = (s.draft && s.draft.text) || localStorage.getItem(`draft:${q.id}`) || '';
@@ -479,8 +502,8 @@
         $('photo-text').textContent = 'Photo saved ✓ Tap to change';
       }
       setSaved($('answer').value || savedPhoto ? 'Your saved answer is back. Press Submit when ready.' : '');
-      if (localStorage.getItem(`draft:${q.id}`) && !(s.draft && s.draft.text)) saveText();
-      showError('');
+      if (kind !== 'task' && localStorage.getItem(`draft:${q.id}`) && !(s.draft && s.draft.text)) saveText();
+      showError(redo ? `Your last try was rejected${q.note ? `: ${q.note}` : '.'} Do the task again and send a new photo or video.` : '');
       replay($('question-form'), 'enter');
       replay($('clue-head'), 'pop');
       if (!first) window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
@@ -515,60 +538,33 @@
       }
     }
 
-    function renderFinal(finalRound) {
-      const closed = Boolean(finalRound && (finalRound.closed === true || finalRound.status === 'closed'));
-      const question = finalRound && finalRound.question;
-      const submitted = Boolean(finalRound && finalRound.submitted);
-      const complete = Boolean(finalRound && finalRound.completed);
-      $('final-round').classList.toggle('closed', closed);
-      $('final-round-status').textContent = closed
-        ? 'FINAL ROUND CLOSED'
-        : finalRound && finalRound.title
-          ? finalRound.title
-          : complete
-          ? 'FINAL ROUND COMPLETE'
-          : submitted
-            ? 'SUBMISSION RECEIVED'
-            : finalRound && finalRound.status === 'open'
-              ? 'FINAL ROUND OPEN'
-              : 'MAIN HUNT COMPLETE';
-      $('final-closed').hidden = !closed;
-      $('final-pending').hidden = closed || Boolean(question) || submitted || complete;
-      if (finalRound && finalRound.message) $('final-pending').textContent = finalRound.message;
-      $('final-question').hidden = closed || !question || submitted || complete;
-      $('final-confirmation').hidden = !submitted && !complete;
-      $('final-confirmation').textContent = complete
-        ? (finalRound && finalRound.message) || 'The final round is complete.'
-        : 'Your final-round submission was received. Results will be shown when provided by the server.';
-      if (!question) {
-        finalTimer = null;
-        tickFinal();
-        return;
-      }
-      $('final-question-text').textContent = question.text || '';
-      $('final-question-image').hidden = !question.image;
-      if (question.image) $('final-question-image').src = question.image;
-      const answerType = question.answerType;
-      $('final-text-box').hidden = answerType === 'photo';
-      $('final-photo-box').hidden = answerType === 'text';
-      finalTimer = Number.isFinite(question.secondsLeft) && question.secondsLeft >= 0
-        ? {
-            endsAt: Date.now() + question.secondsLeft * 1000,
-            total: Math.max(question.durationSeconds || question.secondsLeft, 1),
-          }
-        : null;
-      tickFinal();
+    function sendLabel() {
+      return kind === 'task' ? 'Send task' : 'Submit answer';
     }
 
-    function tickFinal() {
-      $('final-timer').hidden = !finalTimer;
-      if (!finalTimer) return;
-      const left = Math.max(0, Math.round((finalTimer.endsAt - Date.now()) / 1000));
-      $('final-timer').classList.toggle('over', left === 0);
-      $('final-timer').classList.toggle('urgent', left > 0 && left <= 60);
-      $('final-timer-fill').style.width = `${Math.min(100, (left / finalTimer.total) * 100)}%`;
-      $('final-timer-text').textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left in the Final Round`;
+    let mediaUrl = '';
+
+    function showMedia(file) {
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+      mediaUrl = file ? URL.createObjectURL(file) : '';
+      const video = Boolean(file && file.type.startsWith('video/'));
+      $('media-image').hidden = !file || video;
+      $('media-video').hidden = !video;
+      if (video) $('media-video').src = mediaUrl;
+      else $('media-video').removeAttribute('src');
+      if (file && !video) $('media-image').src = mediaUrl;
     }
+
+    $('media').onchange = () => {
+      const file = $('media').files[0] || null;
+      showError('');
+      if (file && file.type.startsWith('video/') && file.size > 40 * 1024 * 1024) {
+        $('media').value = '';
+        showMedia(null);
+        return showError('This video is too big (maximum 40 MB). Record a shorter one, about 20 seconds.');
+      }
+      showMedia(file);
+    };
 
     function time(seconds) {
       const h = Math.floor(seconds / 3600);
@@ -596,7 +592,7 @@
       $('clock-state').textContent = state === 'ended' ? 'ENDED' : state === 'paused' ? 'PAUSED' : 'LIVE';
       $('hunt-clock').className = `card hunt-clock ${state}${state === 'live' && left <= 600 ? ' low' : ''}${state === 'live' && left <= 60 ? ' final' : ''}`;
       $('clock-warn').hidden = !(state === 'live' && left <= 300);
-      $('clock-warn').textContent = `Hunt ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}. Anything you have typed or attached is saved and will be submitted automatically if time runs out.`;
+      $('clock-warn').textContent = `Round 1 ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}. Send your location task before then to have a chance at Round 2.`;
       if (state === 'live' && left <= 3) flushDraft();
       if (state === 'live' && left === 0 && !endCheck) {
         endCheck = setTimeout(async () => {
@@ -718,8 +714,35 @@
       });
     }
 
+    async function sendTask() {
+      const file = $('media').files[0];
+      if (!file) return showError('Please add a photo or a video.');
+      sending = true;
+      $('submit').disabled = true;
+      $('submit').textContent = 'Uploading… keep this page open';
+      showError('');
+      try {
+        const form = new FormData();
+        form.append('file', file.type.startsWith('image/') ? await shrink(file) : file);
+        await api('/api/team/task', 'POST', form);
+        $('sent-title').textContent = 'TASK SENT!';
+        await celebrate('A volunteer will check it now.');
+        $('sent-title').textContent = 'CORRECT!';
+        sending = false;
+        await load();
+      } catch (err) {
+        sending = false;
+        showError(err.message);
+        replay($('error'), 'shake');
+        if (err.status === 409) load();
+      }
+      $('submit').disabled = false;
+      $('submit').textContent = sendLabel();
+    }
+
     $('question-form').onsubmit = async (e) => {
       e.preventDefault();
+      if (kind === 'task') return sendTask();
       const form = new FormData();
       form.append('questionId', questionId);
       form.append('answer', $('answer').value);
@@ -736,7 +759,7 @@
         draftDirty = false;
         setSaved('');
         const next = api('/api/team/state').catch(() => null);
-        await celebrate(result.final ? 'Correct! You have solved the final question.' : 'Correct! Here comes your next clue.');
+        await celebrate(result.last ? (result.final ? 'You have solved every clue. Go to the final location!' : 'You have reached your location. Here comes your task.') : 'Here comes your next clue.');
         sending = false;
         await load(await next);
       } catch (err) {
@@ -750,24 +773,7 @@
         }
       }
       $('submit').disabled = false;
-      $('submit').textContent = 'Submit answer';
-    };
-
-    $('skip').onclick = async () => {
-      if (isFinal || !questionId) return;
-      if (!confirm('Skip this clue? Your team will NOT be able to take the final question if you skip any clue.')) return;
-      sending = true;
-      try {
-        await api('/api/team/skip', 'POST', { questionId });
-        localStorage.removeItem(`draft:${questionId}`);
-        draftDirty = false;
-        sending = false;
-        await load();
-      } catch (err) {
-        sending = false;
-        showError(err.message);
-        if (err.status === 409) load();
-      }
+      $('submit').textContent = sendLabel();
     };
 
     $('board-btn').onclick = async () => {
@@ -785,12 +791,12 @@
     floaters();
     async function poll() {
       await load();
-      setTimeout(poll, state === null ? 3000 : state === 'waiting' ? 5000 : 15000);
+      setTimeout(poll, state === null ? 3000 : state === 'waiting' ? 5000 : phase === 'r3' ? 7000 : 15000);
     }
     poll();
     setInterval(() => {
       tick();
-      tickFinal();
+      tickStation();
       tickClock();
     }, 1000);
   </script>

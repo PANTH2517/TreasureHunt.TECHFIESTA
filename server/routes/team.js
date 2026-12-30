@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const fs = require('fs');
 const crypto = require('crypto');
 const { sendMail, codeMail } = require('../mail');
 const { Team, Answer } = require('../models');
@@ -8,12 +9,20 @@ const {
   fail,
   upload,
   saveImage,
+  uploadMedia,
+  saveMedia,
+  isVideo,
   getSettings,
   clockOf,
   finalClockOf,
   phaseOf,
+  reached,
+  stationClockOf,
+  stationFor,
   saveAutoAnswers,
   getQuestions,
+  getDrops,
+  assignPaths,
   isCorrect,
   answersChanged,
   getTeam,
@@ -26,16 +35,8 @@ const {
 const DECRYPT_GRACE_MS = 4000;
 const LATE_DRAFT_MS = 120000;
 
-function shuffle(list) {
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
-}
-
 function waiting(settings) {
-  return settings.state === 'live' && !settings.clockStart;
+  return settings.state === 'live' && phaseOf(settings) === 'waiting';
 }
 
 async function closeClue(team, qid, status) {
@@ -54,51 +55,57 @@ async function closeClue(team, qid, status) {
   answersChanged();
 }
 
+function pathOf(team, paths) {
+  return paths.get(`${team.location}:${team.path}`) || null;
+}
+
 async function trail(team, settings) {
-  const { main, final, byId } = await getQuestions();
-  const change = {};
-  const mainIds = main.map((q) => String(q._id));
-  const mainSet = new Set(mainIds);
-  const kept = team.order.filter((id) => mainSet.has(id));
-  const known = new Set(kept);
-  const fresh = shuffle(mainIds.filter((id) => !known.has(id)));
-  if (fresh.length || kept.length !== team.order.length) {
-    team.order = [...kept, ...fresh];
-    change.order = team.order;
-  }
+  const { paths, tasks, finals } = await getQuestions();
   const phase = phaseOf(settings);
-  const running = settings.state === 'live' && (phase === 'main' || phase === 'final');
-  const limit = (settings.questionMinutes || 15) * 60000;
-  let nextId = phase === 'main' || phase === 'waiting' ? team.order.find((id) => !team.answered.has(id)) : null;
-  if (running && phase === 'main' && nextId && team.current === nextId && team.shownAt && Date.now() > new Date(team.shownAt).getTime() + limit) {
-    await closeClue(team, nextId, 'timedout');
-    nextId = team.order.find((id) => !team.answered.has(id));
+  const live = settings.state === 'live';
+  if (phase === 'r1' && !pathOf(team, paths)) {
+    await assignPaths();
+    const fresh = await Team.findById(team._id, 'location path').lean();
+    if (fresh) Object.assign(team, { location: fresh.location, path: fresh.path });
   }
-  if (phase !== 'main' && phase !== 'waiting') nextId = null;
-  const solved = team.order.filter((id) => team.results.get(id) === 'accepted').length;
-  const missed = team.order.filter((id) => ['timedout', 'skipped'].includes(team.results.get(id))).length;
-  const done = team.order.filter((id) => team.answered.has(id)).length;
-  const mainDone = team.order.length > 0 && !nextId;
-  const finalId = final ? String(final._id) : null;
-  const finalDone = Boolean(finalId && team.results.get(finalId) === 'accepted') || Number.isFinite(team.finalSeconds);
-  let mine = null;
-  if (mainDone && phase !== 'waiting') mine = (await leaderboard()).find((r) => String(r.id) === String(team._id)) || null;
-  const qualified = Boolean(mine && mine.status === 'qualified');
-  let next = nextId ? byId.get(nextId) : null;
-  const isFinal = phase === 'final' && qualified && Boolean(final) && !finalDone;
-  if (isFinal) next = final;
+  const path = pathOf(team, paths);
+  const clues = path ? path.clues : [];
+  const task = tasks.get(team.location) || null;
+  const taskStatus = task ? team.results.get(String(task._id)) || '' : '';
+  const limit = (settings.questionMinutes || 15) * 60000;
+  const open = (list) => list.find((q) => !team.answered.has(String(q._id))) || null;
+  const finalStage = phase === 'r3' || phase === 'treasure';
+  const mine = reached(settings, 'ready2') ? (await leaderboard()).find((r) => String(r.id) === String(team._id)) || null : null;
+  let next = null;
+  let kind = '';
+  if (!team.disqualified && phase === 'r1') {
+    next = open(clues);
+    if (live && next && team.current === String(next._id) && team.shownAt && Date.now() > new Date(team.shownAt).getTime() + limit) {
+      await closeClue(team, String(next._id), 'timedout');
+      next = open(clues);
+    }
+    if (next) kind = 'clue';
+    else if (task && clues.length && (!taskStatus || taskStatus === 'rejected')) {
+      next = task;
+      kind = 'task';
+    }
+  } else if (finalStage && mine && mine.finalist) {
+    next = open(finals);
+    if (next) kind = 'final';
+  }
   const currentId = next ? String(next._id) : null;
-  if (running && next && team.current !== currentId) {
+  if (live && next && kind !== 'task' && team.current !== currentId) {
     team.current = currentId;
     team.shownAt = new Date(Date.now() + DECRYPT_GRACE_MS);
     team.wrongTries = 0;
-    Object.assign(change, { current: currentId, shownAt: team.shownAt, currentBonus: false, wrongTries: 0 });
+    await Team.updateOne({ _id: team._id }, { current: currentId, shownAt: team.shownAt, currentBonus: false, wrongTries: 0 });
   }
-  if (Object.keys(change).length) await Team.updateOne({ _id: team._id }, change);
   const now = settings.state === 'paused' && settings.pausedAt ? new Date(settings.pausedAt).getTime() : Date.now();
-  const timed = next && !isFinal && team.current === currentId && team.shownAt;
+  const timed = kind === 'clue' && team.current === currentId && team.shownAt;
   const secondsLeft = timed ? Math.max(0, Math.round((new Date(team.shownAt).getTime() + limit - now) / 1000)) : null;
-  return { total: team.order.length, done, solved, missed, next, isFinal, secondsLeft, durationSeconds: limit / 1000, mainDone, finalDone, hasFinal: Boolean(final), phase, mine };
+  const list = finalStage ? finals : clues;
+  const done = list.filter((q) => team.answered.has(String(q._id))).length;
+  return { phase, next, kind, list, done, total: list.length, secondsLeft, durationSeconds: limit / 1000, task, taskStatus, mine };
 }
 
 function hms(seconds) {
@@ -107,27 +114,82 @@ function hms(seconds) {
   return `${h}:${String(m).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function finalRoundOf(t, team, settings) {
-  if (!t.mainDone || t.isFinal || t.phase === 'waiting') return null;
-  const closed = t.phase === 'over';
-  const m = t.mine;
-  const solvedText = `Your team solved ${t.solved} of ${t.total} clues${m ? ` and is #${m.rank} in the main round` : ''}.`;
-  if (m && m.status === 'disqualified') return { status: 'not-qualified', title: 'DISQUALIFIED', closed, message: 'Your team has been disqualified by the organisers.' };
-  if (t.finalDone) {
-    return { status: 'complete', title: 'FINAL ROUND COMPLETE', completed: true, closed, message: `You solved the final question in ${hms(team.finalSeconds || 0)}. The final places are announced when the organisers publish the results.` };
+const KICKERS = {
+  waiting: 'TREASURE HUNT',
+  r1: 'ROUND 1 · CAMPUS TREASURE HUNT',
+  check1: 'ROUND 1 · CAMPUS TREASURE HUNT',
+  ready2: 'ROUND 2 · CHALLENGE ROUND',
+  r2: 'ROUND 2 · CHALLENGE ROUND',
+  check2: 'ROUND 2 · CHALLENGE ROUND',
+  ready3: 'ROUND 3 · FINAL TREASURE HUNT',
+  r3: 'ROUND 3 · FINAL TREASURE HUNT',
+  treasure: 'ROUND 3 · FINAL TREASURE HUNT',
+  over: 'TREASURE HUNT',
+};
+
+function stageOf(t, team, settings) {
+  const { phase, mine } = t;
+  const place = settings.locations[team.location - 1] || 'your location';
+  const card = (title, message, icon = '⏳') => ({ kicker: KICKERS[phase], title, message, icon });
+  if (phase === 'waiting') return null;
+  if (team.disqualified) return card('DISQUALIFIED', 'Your team has been disqualified by the organisers.', '⛔');
+  if (phase === 'over') return null;
+  if (phase === 'r1') {
+    if (t.next) return null;
+    if (!t.total) return card('PLEASE WAIT', 'Your path is not ready yet. Please ask the organisers.');
+    if (t.taskStatus === 'accepted') return card('TASK ACCEPTED', `Well done! Your task at ${place} is accepted. The first ${settings.perLocation} teams at each location go to Round 2. The organisers announce them after Round 1 closes. Keep this page open.`, '✅');
+    return card('TASK SENT', 'A volunteer is checking your task. Your place is decided by when you sent it, so waiting here costs you nothing. If it is rejected, you can send it again from this page.', '📨');
   }
-  if (t.phase === 'main') {
-    const now = m && m.status === 'qualified' ? ' Right now your team is in the top 4.' : m && m.status === 'standby' ? ' Right now your team is on standby (places 5–6).' : '';
-    return { status: 'main-done', title: 'MAIN ROUND COMPLETE', closed, message: `${solvedText}${now} The top 4 teams when the main round closes play the final round. Keep this page open.` };
-  }
-  if (m && m.status === 'qualified') {
-    if (t.phase === 'break') return { status: 'qualified', title: 'QUALIFIED FOR THE FINAL', closed, message: `${solvedText} Your team is in the top 4 and plays the final round! Keep this page open: the final clue appears here when the organisers start the final round.` };
-    return { status: 'qualified', title: 'FINAL ROUND', closed, message: closed ? 'The final round is over.' : 'The final clue is not set yet. Please wait.' };
-  }
-  if (m && m.status === 'standby') {
-    return { status: 'standby', title: 'STANDBY', closed, message: `${solvedText} Your team is on standby. If a top-4 team is disqualified, your team moves up and gets the final clue here. Keep this page open.` };
-  }
-  return { status: 'not-qualified', title: 'MAIN ROUND OVER', closed, message: `${solvedText} Only the top 4 teams play the final round.${t.phase === 'final' ? ' The final round is being played now.' : ''} Thank you for playing!` };
+  if (phase === 'check1') return card('ROUND 1 CLOSED', t.taskStatus ? `The organisers are checking the last tasks. The first ${settings.perLocation} accepted teams at each location go to Round 2.` : 'Time is up for Round 1. Your team did not send its location task. Thank you for playing!', '⏳');
+  if (!mine || !mine.qualified) return card('ROUND 1 OVER', `Only the first ${settings.perLocation} teams at each location went to Round 2. Thank you for playing!`, '🏁');
+  if (phase === 'ready2') return card('YOU ARE IN ROUND 2', 'Go to your first station now. The timer starts when the organisers start Round 2.', '🎉');
+  if (phase === 'r2') return card('CHALLENGE ROUND', 'Finish the challenge at your station. The volunteer there writes down your points.', '⚡');
+  if (phase === 'check2') return card('ROUND 2 OVER', `The organisers are adding up the points. The top ${settings.finalists} teams go to the final round. Keep this page open.`);
+  if (!mine.finalist) return card('ROUND 2 OVER', `Your team finished #${mine.rank2} in Round 2 with ${mine.total} points. Only the top ${settings.finalists} go to the final. Thank you for playing!`, '🏁');
+  if (phase === 'ready3') return card('YOU ARE A FINALIST', settings.mystery, '🔮');
+  if (phase === 'r3' && !t.next) return card('ALL CLUES SOLVED', 'Go to the final location and wait there. The last clue appears on this page for all finalists at the same moment.', '📍');
+  if (phase === 'treasure') return card('FIND THE BOX', `${settings.treasure}\n\nThe first team to show the box with the logo to a volunteer wins.`, '🏆');
+  return null;
+}
+
+function stationOf(t, settings) {
+  const count = settings.stations.length;
+  if (!t.mine || !t.mine.qualified || !t.mine.group || !count || !['ready2', 'r2'].includes(t.phase)) return null;
+  const route = settings.stations.map((_, i) => settings.stations[stationFor(t.mine.group, i, count)]);
+  return {
+    group: t.mine.group,
+    number: settings.rotation + 1,
+    total: count,
+    now: { name: route[settings.rotation].name, about: route[settings.rotation].about },
+    route: route.map((s) => s.name),
+    started: t.phase === 'r2',
+    secondsLeft: stationClockOf(settings),
+    durationSeconds: settings.stationMinutes * 60,
+  };
+}
+
+async function dropsOf(team, settings) {
+  if (phaseOf(settings) !== 'r1' || team.disqualified) return [];
+  const now = settings.state === 'paused' && settings.pausedAt ? new Date(settings.pausedAt) : new Date();
+  const solved = new Map((team.bonus || []).map((b) => [b.drop, b.points]));
+  return (await getDrops())
+    .filter((d) => d.releaseAt && new Date(d.releaseAt) <= now)
+    .sort((a, b) => new Date(b.releaseAt) - new Date(a.releaseAt))
+    .map((d) => ({ id: d._id, kind: d.kind, text: d.text, points: d.kind === 'bonus' ? d.points : 0, solved: solved.has(String(d._id)) }));
+}
+
+async function resultOf(team, settings) {
+  if (!settings.published || !reached(settings, 'ready2')) return null;
+  const rows = await leaderboard();
+  const r = rows.find((x) => String(x.id) === String(team._id));
+  if (!r) return null;
+  if (r.disqualified) return { big: '–', text: 'Disqualified', stats: [] };
+  const points = ['Round 2 points', r.total];
+  if (r.place) return { big: `#${r.place}`, text: r.place === 1 ? 'Winner of the treasure hunt!' : 'in the final round', stats: [points, ['Round 2 rank', `#${r.rank2}`]] };
+  if (r.finalist && reached(settings, 'ready3')) return { big: 'TOP ' + settings.finalists, text: 'Finalist', stats: [points, ['Round 2 rank', `#${r.rank2}`]] };
+  if (r.rank2 && reached(settings, 'ready3')) return { big: `#${r.rank2}`, text: 'in Round 2', stats: [points, ['Location', r.locationName]] };
+  if (r.qualified) return { big: 'R2', text: 'Qualified for Round 2', stats: [['Location', r.locationName], ['Finished in', r.time === null ? '–' : hms(r.time)]] };
+  return { big: 'R1', text: 'Played Round 1', stats: [['Clues solved', `${r.solved} of ${r.clues}`], ['Task', r.task === 'accepted' ? 'Accepted' : r.task === 'pending' ? 'Not checked' : r.task === 'rejected' ? 'Rejected' : 'Not sent']] };
 }
 
 const RESEND_SECONDS = 60;
@@ -205,39 +267,43 @@ router.use(async (req, res, next) => {
 
 router.get('/state', async (req, res) => {
   const settings = await getSettings();
-  const t = await trail(req.team, settings);
-  const q = settings.state === 'live' && !waiting(settings) ? t.next : null;
-  let result = null;
-  if (settings.published) {
-    const rows = await leaderboard();
-    const mine = rows.find((r) => String(r.id) === String(req.team._id));
-    if (mine) result = { rank: mine.rank, score: mine.score, solved: mine.solved, time: mine.time, finalTime: mine.finalTime, place: settings.finalStartedAt ? mine.place : null, status: mine.status, teams: rows.length };
-  }
+  const team = req.team;
+  const t = await trail(team, settings);
+  const q = settings.state === 'live' ? t.next : null;
+  const place = settings.locations[team.location - 1] || '';
   res.json({
-    name: req.team.name,
-    leader: req.team.leader,
-    mobile: req.team.mobile,
-    email: req.team.email || '',
+    name: team.name,
+    leader: team.leader,
+    mobile: team.mobile,
+    email: team.email || '',
     state: waiting(settings) ? 'waiting' : settings.state,
+    phase: t.phase,
+    round: { r1: 'ROUND 1', check1: 'ROUND 1', ready2: 'ROUND 2', r2: 'ROUND 2', check2: 'ROUND 2', ready3: 'ROUND 3', r3: 'ROUND 3', treasure: 'ROUND 3' }[t.phase] || '',
     published: settings.published,
-    result,
+    result: await resultOf(team, settings),
     refreshAt: settings.refreshAt,
     total: t.total,
     done: t.done,
-    clock: clockOf(settings),
-    autoSent: Boolean(req.team.autoSent),
-    finalRound: finalRoundOf(t, req.team, settings),
-    draft: q && req.team.draftQuestion === String(q._id) ? { text: req.team.draftText || '', photo: req.team.draftPhoto || '' } : null,
+    clock: t.phase === 'waiting' || t.phase === 'r1' ? clockOf(settings) : null,
+    autoSent: Boolean(team.autoSent),
+    stage: stageOf(t, team, settings),
+    station: team.disqualified ? null : stationOf(t, settings),
+    drops: await dropsOf(team, settings),
+    draft: q && t.kind !== 'task' && team.draftQuestion === String(q._id) ? { text: team.draftText || '', photo: team.draftPhoto || '' } : null,
     question: q && {
       id: q._id,
-      number: t.isFinal ? null : t.done + 1,
-      final: t.isFinal,
+      kind: t.kind,
+      number: t.kind === 'task' ? null : t.done + 1,
+      final: t.kind === 'final',
+      location: t.kind === 'task' ? place : '',
       text: q.text,
-      answerType: q.answerType === 'photo' || q.answerType === 'both' ? 'both' : 'text',
+      answerType: t.kind === 'task' ? 'media' : q.answerType === 'photo' || q.answerType === 'both' ? 'both' : 'text',
       bonus: false,
       secondsLeft: t.secondsLeft,
       durationSeconds: t.durationSeconds,
-      tries: req.team.wrongTries || 0,
+      tries: team.wrongTries || 0,
+      rejected: t.kind === 'task' && t.taskStatus === 'rejected',
+      note: t.kind === 'task' ? team.notes.get(String(q._id)) || '' : '',
       image: q.image,
     },
   });
@@ -274,9 +340,11 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   const team = req.team;
   const t = await trail(team, settings);
   const q = t.next;
-  if (!q && (t.phase === 'break' || t.phase === 'final') && !t.isFinal) throw fail(409, t.phase === 'break' ? 'The main round is closed.' : 'Only the top 4 teams can answer the final question.');
+  if (!q && t.phase !== 'r1') throw fail(409, t.phase === 'r3' || t.phase === 'treasure' ? 'Only finalists can answer the final clues.' : 'Round 1 is closed.');
+  if (t.kind === 'task') throw fail(409, 'All clues are done. Send your location task instead.');
   if (!q || String(q._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Here comes the current one.');
-  if (!t.isFinal && t.secondsLeft === 0) throw fail(409, "Time's up for this clue. Here comes the next one.");
+  const isFinal = t.kind === 'final';
+  if (!isFinal && t.secondsLeft === 0) throw fail(409, "Time's up for this clue. Here comes the next one.");
   const qid = String(q._id);
   const needsPhoto = q.answerType === 'photo' || q.answerType === 'both';
   const text = String(req.body.answer || '').trim().slice(0, 500);
@@ -291,20 +359,18 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
     if (photo) change.draftPhoto = photo;
     Object.assign(team, change);
     await Team.updateOne({ _id: team._id }, change);
-    throw fail(422, t.isFinal ? 'Not the right answer. Try again.' : 'Not the right answer. Try again – the timer keeps running.');
+    throw fail(422, isFinal ? 'Not the right answer. Try again.' : 'Not the right answer. Try again – the timer keeps running.');
   }
   team.answered.add(qid);
   team.results.set(qid, 'accepted');
   try {
-    await Answer.create({ team: team._id, teamName: team.name, question: q._id, text, photo, status: 'accepted', tries: (team.wrongTries || 0) + 1, final: t.isFinal });
+    await Answer.create({ team: team._id, teamName: team.name, question: q._id, text, photo, status: 'accepted', tries: (team.wrongTries || 0) + 1, final: isFinal });
   } catch (err) {
     teamsChanged(team._id);
     throw err;
   }
   const clear = { wrongTries: 0, $unset: { draftQuestion: '', draftAt: '' }, $set: { draftText: '', draftPhoto: '' } };
-  if (!t.isFinal && t.done + 1 >= t.total) clear.$set.finishedAt = new Date();
-  if (!t.isFinal) clear.$set.mainSeconds = clockOf(settings).elapsed;
-  if (t.isFinal) {
+  if (isFinal && t.done + 1 >= t.total) {
     clear.$set.finalAt = new Date();
     clear.$set.finalSeconds = finalClockOf(settings) || 0;
     team.finalSeconds = clear.$set.finalSeconds;
@@ -312,17 +378,67 @@ router.post('/answer', upload.single('photo'), async (req, res) => {
   Object.assign(team, { draftQuestion: null, draftText: '', draftPhoto: '', wrongTries: 0 });
   await Team.updateOne({ _id: team._id }, clear);
   answersChanged();
-  res.json({ ok: true, correct: true, final: t.isFinal });
+  res.json({ ok: true, correct: true, final: isFinal, last: t.done + 1 >= t.total });
 });
 
-router.post('/skip', async (req, res) => {
-  const settings = await getSettings();
-  if (settings.state !== 'live' || phaseOf(settings) !== 'main') throw fail(409, 'You can only skip while the main round is running.');
+const stampTime = (req, res, next) => {
+  req.sentAt = new Date();
+  next();
+};
+
+router.post('/task', stampTime, uploadMedia.single('file'), async (req, res) => {
+  const drop = () => (req.file ? fs.promises.unlink(req.file.path).catch(() => {}) : null);
   const team = req.team;
-  const t = await trail(team, settings);
-  if (!t.next || t.isFinal || String(t.next._id) !== req.body.questionId) throw fail(409, 'This clue has changed. Here comes the current one.');
-  await closeClue(team, String(t.next._id), 'skipped');
+  let task = null;
+  let status = '';
+  try {
+    const settings = await getSettings();
+    if (settings.state === 'paused') throw fail(409, 'The hunt is paused. Send your task again when the hunt resumes.');
+    if (settings.state !== 'live') throw fail(409, CLOSED);
+    const phase = phaseOf(settings);
+    const inTime = phase === 'r1' || (phase === 'check1' && req.sentAt <= new Date(settings.mainClosedAt));
+    if (!inTime) throw fail(409, 'Round 1 is closed.');
+    if (team.disqualified) throw fail(409, 'Your team has been disqualified by the organisers.');
+    const { paths, tasks } = await getQuestions();
+    const path = pathOf(team, paths);
+    task = tasks.get(team.location);
+    if (!task || !path || path.clues.some((q) => !team.answered.has(String(q._id)))) throw fail(409, 'Solve all the clues on your path first.');
+    status = team.results.get(String(task._id)) || '';
+    if (status && status !== 'rejected') throw fail(409, 'Your task was already sent.');
+    if (!req.file) throw fail(400, 'Please add a photo or a video.');
+  } catch (err) {
+    await drop();
+    throw err;
+  }
+  const video = isVideo(req.file);
+  const photo = await saveMedia(req.file);
+  const data = { photo, video, text: String(req.body.text || '').trim().slice(0, 500), status: 'pending', note: '', sentAt: req.sentAt };
+  const settings = await getSettings();
+  if (settings.state === 'ended' || !['r1', 'check1'].includes(phaseOf(settings))) throw fail(409, 'Round 1 is closed.');
+  if (status === 'rejected') {
+    const saved = await Answer.updateOne({ team: team._id, question: task._id, status: 'rejected' }, { $set: data, $inc: { tries: 1 } });
+    if (!saved.modifiedCount) {
+      teamsChanged(team._id);
+      throw fail(409, 'Your task was already sent.');
+    }
+  } else await Answer.create({ ...data, team: team._id, teamName: team.name, question: task._id, task: true, tries: 1 });
+  teamsChanged(team._id);
   res.json({ ok: true });
+});
+
+router.post('/drop', async (req, res) => {
+  const settings = await getSettings();
+  const team = req.team;
+  if (settings.state !== 'live') throw fail(409, settings.state === 'paused' ? 'The hunt is paused.' : CLOSED);
+  const shown = (await dropsOf(team, settings)).find((d) => String(d.id) === String(req.body.dropId));
+  if (!shown || shown.kind !== 'bonus') throw fail(409, 'This mystery clue is no longer open.');
+  if (shown.solved) throw fail(409, 'Your team already has these points.');
+  const drop = (await getDrops()).find((d) => String(d._id) === String(shown.id));
+  if (!isCorrect(String(req.body.answer || '').slice(0, 500), drop.answer)) throw fail(422, 'Not the right answer. Try again.');
+  const id = String(drop._id);
+  await Team.updateOne({ _id: team._id, 'bonus.drop': { $ne: id } }, { $push: { bonus: { drop: id, points: drop.points } } });
+  teamsChanged(team._id);
+  res.json({ ok: true, points: drop.points });
 });
 
 module.exports = router;

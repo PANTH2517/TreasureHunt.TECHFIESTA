@@ -1,9 +1,10 @@
 # Treasure Hunt
 
-A mobile-first treasure hunt website for TECHFIESTA, with the dark **Paradox** theme. It runs in **two rounds**:
+A mobile-first treasure hunt website for TECHFIESTA, with the dark **Paradox** theme. About 100 teams start, and one team wins by finding a hidden box. It runs in **three rounds**:
 
-1. **Main round**: every team solves **15 timed clues**. The **top 4** teams (most clues solved, then whoever got there first) go to the final round, and the next 2 are **standby**.
-2. **Final round**: the organisers start it, the top 4 get **one final clue** at the same moment, and whoever solves it fastest is **1st**, then 2nd, 3rd and 4th. The final round has its own leaderboard.
+1. **Campus Treasure Hunt**: teams are split over **5 locations**, each reached by 2–3 different paths of 3–4 clues. At the location they do a small task and upload a photo or video. The **first 10 accepted teams at each location** (50 teams) go through.
+2. **Challenge Round**: 5 groups of 10 rotate through **5 challenge stations**. Volunteers enter the points, and the **top 10** go to the final.
+3. **Final Treasure Hunt**: all 10 finalists get the same clues to one final location, then a last clue at the same moment. The first team to show the box with the logo to a volunteer wins.
 
 Built to run on **free plans**: Render (website and server), MongoDB Atlas (database), Cloudinary (photos), and Brevo with a Gmail backup (login emails). Tested with **250 teams** on the live site.
 
@@ -29,23 +30,18 @@ Built to run on **free plans**: Render (website and server), MongoDB Atlas (data
 
 **For teams (phone screen)**
 - Log in with the team name and a 6-digit code sent to the leader's email. There are no passwords, and one code works all day.
-- A **Get ready** screen until the organisers press **Start hunt**.
-- 15 main clues in the team's own random order, each with its own **15-minute timer**. When it runs out, the team moves on to the next clue.
-- Typed answers are **checked straight away**. A wrong answer can be tried again, and the timer keeps running.
-- Photo clues need a **photo and the typed place name**.
-- After the main round, the screen says whether the team is in the **top 4**, on **standby**, or out.
-- The top 4 get the **final clue** when the organisers start the final round.
-- A **Skip this clue** link (a skipped clue counts as not solved).
-- After results are published: the final place (1st–4th) for finalists, or the main-round rank for everyone else.
+- Round 1: the clues of the team's own path, one by one, each with its own timer. Typed answers are **checked straight away**; most clues need a photo of the place too.
+- The **location task**: upload a photo or short video, then wait for a volunteer to check it. A rejected task shows the reason and can be sent again.
+- **Mystery clues** that appear during Round 1: extra hints, or bonus questions worth points.
+- Round 2: the team's group, current station, station timer and full route.
+- Round 3: the mystery message, the final clues and the last clue.
 
 **For organisers (admin page)**
-- Start, pause and resume the hunt, then **Close main round → Start final round → Close final round**.
-- Choose which clues are **Main**, which one is the **Final**, and which are **Not used**, and set the expected answers.
-- Set the **time per clue** and the **main round length**.
-- Live progress and ranking for every team, the **top 4** with their final times and places, the **2 standby** teams, **Disqualify** (the next standby moves up) and **Reinstate**, with a decision log.
-- A separate **Final round · Top 4** leaderboard in Results and on the public leaderboard page.
-- Look at each team's answers and photos.
-- Add teams, edit leaders, and **Show login code** for teams whose email doesn't arrive.
+- One **next step** button that walks the event through every stage and says what it will do.
+- **Task Check** (accept or reject photos and videos), **Round 2 Points**, and **Mystery Clues** (release one now, or all at random times).
+- Edit every clue, path, task, location name, station and message, and the numbers: time per clue, teams per location, finalists, time per station.
+- Live progress, **Disqualify** and **Reinstate**, a decision log, and the winner form.
+- Pause and resume, publish results, and **Show login code** for teams whose email doesn't arrive.
 
 ---
 
@@ -63,7 +59,7 @@ npm run dev
 Open http://localhost:3000 and pick **Participant** or **Admin**.
 
 - `npm run dev` uses a built-in test database stored in your home folder (`.treasure-hunt-devdb`), so data stays between restarts. You don't need MongoDB installed.
-- On first start, demo teams (`server/teams.js`) and the 16 hunt clues from `server/questions.js` are added.
+- On first start, demo teams (`server/teams.js`) and the draft clues, tasks and mystery clues from `server/hunt.js` are added.
 - Without email settings, login codes are printed in the server window instead of emailed.
 - The admin password is `ADMIN_PASSWORD` in `.env`.
 
@@ -156,11 +152,10 @@ The Render link is the full website: `/` for teams, `/admin` for organisers, `/l
 Render's free server sleeps after 15 minutes without visits, and the next visit then waits 30–60 s. To prevent that, create a free monitor at **uptimerobot.com** that opens `https://YOUR-APP.onrender.com/api/health` every 5 minutes.
 
 ### Updating a database from an older version
-When the server starts on a database made before the competition version, it does two things by itself and prints a line in the Render log for each:
-- If no clue is marked Main or Final yet, it marks the 15 main clues and the final from `server/questions.js`.
-- It copies expected answers from `server/questions.js` into those clues if they have none. It never overwrites an answer typed in Admin, and skips clues whose text was edited.
-
-Then press **View Questions → Delete unused clues** once to remove the old clues the hunt doesn't use. They stay in `server/questions.js`, so they can be added back later.
+When the server starts on a database from before the 3-round version, it adds the draft clues, tasks and mystery clues from `server/hunt.js`, marks the old clues **Not used**, and prints a line in the log. Teams are kept. Then:
+1. Press **Restart hunt (testing)** once to clear old answers.
+2. Check **Round 1 length**, because the old value is kept.
+3. Optional: press **View Questions → Delete unused clues**. The old clues stay in `server/questions.js`.
 
 ---
 
@@ -168,24 +163,35 @@ Then press **View Questions → Delete unused clues** once to remove the old clu
 
 ### A week before
 - [ ] Push the final code and check the site shows **Live** on Render.
-- [ ] Change `ADMIN_PASSWORD` to a strong one that hasn't been shared in chats.
+- [ ] Change `ADMIN_PASSWORD` to a strong one that hasn't been shared in chats. Volunteers who check tasks or enter points need it too.
 - [ ] Add every team in **Team Management**, with the leader's real email.
-- [ ] In **View Questions**, check there are 15 **Main** clues and one **Final**, and that **every expected answer** matches what students call the place. Add other names with `|`.
-- [ ] In the **Hunt** tab, set **Time per clue** (default 15 minutes) and the **Main round length**. It should be at least 15 clues × the time per clue: 225 minutes or more for 15 minutes a clue. The page shows a red warning if it's too short.
-- [ ] Send yourself a test login code and check that it arrives, including in spam.
-- [ ] Run a [load test](#load-testing), then press **Restart hunt (testing)**.
-- [ ] Optional: switch Render to **Starter** ($7/month, charged by the day) for the event week. It never sleeps and has 5× the CPU.
+- [ ] In **View Questions**, walk every path and replace the draft clues. The last clue of a path must lead to its location. Add other names students use with `|`.
+- [ ] Replace the three **DRAFT** Round 3 clues. The Hunt tab shows a red warning until you do.
+- [ ] Check the 5 location tasks, the mystery clues, and **Names and messages** in the Hunt tab.
+- [ ] Set the rules (time per clue, teams per location, time per station, finalists) and the **Round 1 length**.
+- [ ] Do a full practice run, then press **Restart hunt (testing)**.
+
+**Type the real clues in Admin, never in the code.** The GitHub repository is public, so anyone can read the clues and answers in `server/hunt.js`. That matters most for the final location.
 
 ### On the day
-- [ ] Ask teams to **log in 30–60 minutes before the start**, so 250 logins don't hit the server in the same minute. A login lasts 2 days.
-- [ ] Tell teams to check spam for the code. For any team without an email, use **Show login code**.
-- [ ] Check Admin shows **Not started** and no red warning, then press **Start hunt**.
-- [ ] Watch **Live team progress** in the Hunt tab.
-- [ ] When main-round time is up, press **Close main round** (it also closes by itself when the main round clock runs out).
-- [ ] Check the **Top 4** and **standby** teams, and look at their photos in **Teams**. If a team broke the rules, **Disqualify** it with a reason: the first standby team moves up.
-- [ ] Press **Start final round**. The top 4 get the final clue at the same moment.
-- [ ] When all 4 have solved it, or time is up, press **Close final round**. Teams then see "The game is over. Submissions are now closed."
-- [ ] Press **Publish results** so teams see their place, and open `/leaderboard` on the projector.
+- [ ] Ask teams to **log in 30–60 minutes before the start**. For any team without an email, use **Show login code**.
+- [ ] Follow the green button in the **Hunt** tab:
+
+| Button | What happens |
+|---|---|
+| **Start Round 1** | Teams are split evenly over the locations and paths, and get their first clue. |
+| | *During Round 1: check tasks in **Task Check**, release **Mystery Clues**.* |
+| **Close Round 1** | No more answers or tasks. It also closes by itself when the time runs out. |
+| **Announce Round 2 teams** | Works once every task that matters is checked. Teams see their group and first station. |
+| **Start Round 2** | The first station timer starts. |
+| | *Press **Move to station 2, 3, 4, 5** when time is up. Volunteers type points in **Round 2 Points**.* |
+| **Close Round 2** | Finish entering the points. |
+| **Announce finalists** | Works once every team has all its points. The finalists see the mystery message. |
+| **Start Round 3** | All finalists get the first final clue. |
+| **Release the final clue** | All finalists see it at the same moment. The box search begins. |
+| **End the hunt** | Works once you have saved the winner under **Winner**. |
+
+- [ ] Press **Publish results** at any time, and open `/leaderboard` on the projector. Each round appears there once its teams are announced.
 - [ ] **Don't push code during the hunt.** A deploy restarts the server.
 
 ---
@@ -196,29 +202,36 @@ Open `/admin` and log in with `ADMIN_PASSWORD`.
 
 | Tab | What you do there |
 |---|---|
-| **Hunt** | **Start / Pause / Resume** (one button), **Refresh all team screens**, **End hunt**, **Publish results**, **Restart hunt (testing)**, and the main round length. Below that is the **competition panel**: warnings, time per clue, the final clue and its answer, the round buttons (**Close main round**, **Start final round**, **Close final round**), live ranking, the top 4 with final times and places, standby teams, **Disqualify**, **Reinstate**, and the decision log. |
-| **Add Question** | Clue text, an optional picture, the **expected answer** (only admins see it), the answer type (**Typed answer** or **Photo + place name**), and **Use in hunt**: Main, Final or Not used. Marking a clue as Final makes the old final "Not used". |
-| **View Questions** | Every clue with its **Use in hunt** tag, a filter, search, Edit and Delete, and **Delete unused clues**. The line at the top shows how many are Main and whether the final is set. |
-| **Teams** | Each team's answers: correct, time ran out, or skipped, how many tries it took, and any photos. |
-| **Results** | Two tables: **Final round · Top 4** (place, final time) and **Main round** (rank, clues solved, missed, time, status). |
+| **Hunt** | The next-step button, Pause, Refresh all team screens, Publish results, End hunt early, Restart hunt (testing), the Round 1 length, the rules, live progress, the winner form, Disqualify and Reinstate, names and messages, and the decision log. |
+| **Task Check** | Round 1 photos and videos, oldest first, with Accept and Reject. Filter by location so each volunteer can take one. |
+| **Round 2 Points** | One box per team and station. Points save as soon as you leave the box. The highlighted box is where the group is now. |
+| **Mystery Clues** | Add, edit and release extra hints and bonus questions. |
+| **Add Question** | A Round 1 path clue (location, path, clue number), a location task, or a Round 3 clue. |
+| **View Questions** | Every clue with where it is used, a filter, search, Edit and Delete, and **Delete unused clues**. |
+| **Teams** | Each team's answers and photos. |
+| **Results** | Every team's Round 1 time, Round 2 points and rank, and result. |
 | **Team Management** | Add teams, **Edit leader**, **Show login code**, delete teams. |
 
-**End hunt** and **Close final round** do the same thing: both stop all answers. Use **Close main round** to end only the main round.
-
-**Restart hunt (testing)** wipes all answers, disqualifications and the decision log, and resets the hunt to **Not started**. Use it only before the event.
+**Restart hunt (testing)** wipes all answers, points, disqualifications and the decision log, and resets the hunt to **Not started**. Use it only before the event.
 
 ---
 
 ## How the hunt works
 
-### Main clues
-- Every team plays the **same 15 main clues**, each team in its own random order.
-- Each clue has its own **timer** (default 15 minutes), counted by the server, so a refresh or a new phone doesn't reset it.
-- A **correct** answer moves the team to the next clue straight away.
-- A **wrong** answer says "Not the right answer. Try again", and the team stays on the same clue with the timer still running.
-- If the timer runs out, the clue is recorded as **Time ran out** and the team gets the next clue.
-- **Skip this clue** moves on at once. Skipped and timed-out clues simply count as not solved.
-- The main round ends when you press **Close main round**, or by itself when the **main round length** runs out. Clues a team hadn't reached by then count as not solved.
+### Round 1: paths and clues
+- When Round 1 starts, teams are split evenly: 100 teams means 20 per location, spread over its paths.
+- Clues on a path come in a fixed order. Each has a **timer** (default 15 minutes) counted by the server, so a refresh or a new phone doesn't reset it.
+- A wrong answer can be tried again while the timer runs. When it runs out, the team moves on to the next clue. There is no skipping.
+
+### Round 1: location task
+- After its last clue, the team sees the task and uploads **one photo (up to 10 MB) or video (up to 40 MB)**.
+- A volunteer accepts or rejects it. **Places go by when the team sent it, not by when it was checked.** A rejected task that is sent again counts from the new time.
+- The first 10 accepted teams at each location qualify. If fewer than 10 are accepted at a location, those places stay empty.
+- If a team is disqualified before Round 2 is announced, the next team at that location moves up.
+
+### Mystery clues
+- They appear on every team's screen, only during Round 1. **Release the rest at random times** spreads them over the time left.
+- Bonus points are added to the team's **Round 2 total**, once per team.
 
 ### Checking answers
 The server compares the typed answer with the clue's expected answer:
@@ -231,34 +244,25 @@ For **photo clues**, the team needs a photo and the typed place name. The typed 
 
 Expected answers are never sent to team phones.
 
-### Main round ranking (who goes to the final)
-- Teams are ranked by **clues solved**, most first.
-- Teams with the same number solved are ranked by **who reached it first**: the main-round clock time of their last correct answer. Paused time doesn't count.
-- Places 1–4 are the **Top 4** and go to the final round. Places 5–6 are **Standby**. A team needs at least 1 solved clue to qualify.
-- While the main round runs, this ranking changes live. When you close the main round, it stops changing.
-- **Disqualify** needs a reason. The team drops to the bottom and the first standby team moves into the top 4. Both steps go into the decision log. **Reinstate** puts the team back in its place.
+### Round 2: stations
+- Each group starts at a different station and visits all 5. Each group gets teams from every location.
+- The station timer is a guide: groups move only when you press **Move to station…**.
+- Total = station points + bonus points. Equal totals are ordered by who finished Round 1 first.
+- After **Announce finalists**, points are locked. If a finalist is disqualified, the next team in the ranking moves up.
 
-### Final round
-- Press **Start final round** after closing the main round. The top 4 get the **same final clue at the same moment**. Every other team's screen says the final is being played by the top 4.
-- The final has no per-clue timer. A wrong answer can be tried again until you close the final round.
-- Each finalist's **final time** is counted from when you pressed Start final round until they solved it, not counting paused time.
-- **Places 1st–4th** go by final time, fastest first. Finalists who haven't solved it are placed after those who have, in main-round order.
-- If you disqualify a finalist during the final, the first standby team moves up and gets the final clue straight away, but its time still counts from the start of the final.
-- **Close final round** ends the hunt: every answer is refused with "The game is over. Submissions are now closed." Admin keeps working.
+### Round 3: final
+- All finalists get the same clues in the same order, with no timer. Admin shows when each team solved them all.
+- The winner is decided on the ground. Save 1st, 2nd and 3rd under **Winner** in the Hunt tab.
 
 ### Leaderboards
-After **Publish results**, `/leaderboard` shows two tables and refreshes itself every 15 seconds, so it can stay on a projector:
-- **Final round · Top 4**: place, team and final time (appears once the final round has started);
-- **Main round**: every team's rank, clues solved, time and Top 4 / Standby tag.
-
-Finalists see their final place and final time on their phone. Everyone else sees their main-round rank.
+`/leaderboard` shows the winners, the Round 2 ranking and the qualified teams per location. Each part appears only after **Publish results** and once that round's teams are announced. It refreshes every 15 seconds.
 
 ### Pause and unsent answers
-- **Pause** freezes every clue timer, the main round clock and the final round time. **Resume** carries on with the same time left.
+- **Pause** freezes the clue timers, the Round 1 clock, the station timer and scheduled mystery clues. **Resume** carries on with the same time left.
 - Anything a team typed but didn't send when a round closed is kept as **Unsent when the hunt ended**. It is never counted as correct.
 
 ### Login codes
-- Each team gets **one code that works for 24 hours**. Only the first **Send login code** sends an email. After that, the page says the code was already emailed, and the team uses the same code again, even after logging out or on another phone. For 250 teams that is about 250 emails.
+- Each team gets **one code that works for 24 hours**. Only the first **Send login code** sends an email. After that, the page says the code was already emailed, and the team uses the same code again, even after logging out or on another phone. For 100 teams that is about 100 emails.
 - **Resend code** emails the same code again, for teams that lost the email: at most once a minute and 3 emails a day per team.
 - After 5 wrong tries, the team waits 15 minutes and can then use the same code again.
 - **Show login code** in Admin shows the same code and sends no email.
@@ -268,10 +272,9 @@ Finalists see their final place and final time on their phone. Everyone else see
 It checks for changes every 15 seconds (every 5 while waiting for the start), and retries every 3 seconds if the server can't be reached. The countdowns on the phone are only a display: the server's clock decides.
 
 ### Not built (organiser decisions)
-- **Ties**: teams with the same clues solved and the same time to the second are ordered by team name. Two finalists with the same final time to the second are ordered by main-round rank.
-- When **both standby teams are used up**, the next team in the main-round ranking becomes standby automatically. There is no "leave the slot empty" option.
-- Photos accept any image type up to 10 MB, and are kept in Cloudinary until you delete them there.
-- Bonus clues are switched off and points don't count.
+- The Round 2 challenges are played at the stations, not on the website.
+- The website doesn't check locations by GPS. The photos are the proof.
+- Photos and videos stay in Cloudinary until you delete them there.
 
 ---
 
@@ -316,6 +319,8 @@ $env:BASE="https://YOUR-APP.onrender.com"; $env:ADMIN_PASSWORD="your-admin-passw
 Settings: `TEAMS` (250), `MINUTES` (4), `PHOTO_KB` (150).
 
 ### Results so far (live, Render free plan, Oregon)
+This was measured on the old format, before videos and the three rounds. Run it again after deploying.
+
 250 teams (150 browsers + 100 light bots) for 4 minutes: 698 answers, no crashes and no lost answers. Answers took about 2 s. Logins took 10–17 s because all 250 logged in within seconds on 0.1 CPU. Spreading logins out, using Starter, or moving to Singapore each improve this.
 
 ---
@@ -353,7 +358,9 @@ A new `JWT_SECRET` logs every team out once. That's fine before the event.
 | Bot test: `Executable doesn't exist ... chrome.exe` | Run `npx playwright install chromium` once in your own terminal. |
 | Any answer is accepted for a clue | That clue has no expected answer. Add one in **View Questions → Edit**. |
 | Teams say a right answer is refused | Add the name they use to the expected answer, separated with `\|`, like `OAT \| amphitheatre`. |
-| Top 4 teams don't see the final clue | The final round only starts when you press **Close main round** and then **Start final round**. Also check that one clue is marked **Final** (red warning in the Hunt tab). |
+| **Announce Round 2 teams** is refused | Some tasks that could change who qualifies are still unchecked. Open **Task Check**. |
+| **Announce finalists** is refused | A team has an empty box in **Round 2 Points**. Enter 0 if it missed a station. |
+| **Start Round 1** is refused | The message names the location without clues or a task, or says that old answers must be cleared with **Restart hunt (testing)**. |
 | Local: `DBPathInUse` | An old copy of the server is still running. Close it, or end the `mongod` and `node` processes. |
 
 ---
@@ -363,13 +370,14 @@ A new `JWT_SECRET` logs every team out once. That's fine before the event.
 ```
 server/index.js         starts the website, leaderboard API, updates older databases
 server/dev.js           local run with the built-in test database (npm run dev)
-server/models.js        teams, questions, answers, settings
-server/common.js        login cookies, photo uploads, memory cache, answer checking, ranking
+server/models.js        teams, questions, answers, mystery clues, settings
+server/hunt.js          draft clues, tasks, stations and messages for a new database (public!)
+server/common.js        login cookies, photo uploads, memory cache, answer checking, paths, rounds, ranking
 server/mail.js          login code emails (ZeptoMail, Brevo, Gmail)
 server/teams.js         demo teams for local testing
-server/questions.js     all 122 clues; the 16 marked main/final (with answers) go into a new database
-server/routes/team.js   team login, current clue, timers, drafts, answers, skip
-server/routes/admin.js  hunt control, competition, questions, teams, disqualify, results
+server/questions.js     the 122 clues of the old format, kept as a library (not used by the site)
+server/routes/team.js   team login, current clue, timers, drafts, answers, tasks, bonus
+server/routes/admin.js  hunt steps, task check, points, clues, teams, results
 public/index.html       login page
 public/lobby.html       waiting room before the start
 public/play.html        team screen
